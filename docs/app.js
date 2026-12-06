@@ -53,7 +53,10 @@ const STATE = {
   shown: PAGE,
   view: 'list',
   pinned: null,
+  place: null,     // a Google place_id from a #place= link on another of the owner's sites (family.js)
 };
+/* What the owner's other sites say about each restaurant (nyc-deals' links.json), or null. */
+let FAMILY = null;
 let PRIOR = 150;
 let RATING_MEAN = 4.5;
 
@@ -144,6 +147,7 @@ function writeHash() {
   if (STATE.view !== 'list') p.set('view', STATE.view);
   if (STATE.scope !== DEFAULT_SCOPE) p.set('scope', STATE.scope);
   if (STATE.shown > PAGE) p.set('n', String(STATE.shown));
+  if (STATE.place) p.set('place', STATE.place);
   const s = p.toString();
   history.replaceState(null, '', s ? `#${s}` : location.pathname + location.search);
 }
@@ -186,6 +190,9 @@ function readHash() {
   if (p.get('scope') === 'all') STATE.scope = 'all';
   const n = Number(p.get('n'));
   if (Number.isInteger(n) && n > PAGE) STATE.shown = Math.min(n, STATE.rows.length);
+  /* Only a restaurant this guide lists; an unknown place_id is ignored, not an empty page. */
+  const place = window.Family ? window.Family.placeFromHash(location.hash) : null;
+  if (place && STATE.byId.has(place)) { STATE.place = place; STATE.scope = 'all'; }
 }
 
 /* ---------- filtering + sorting ----------------------------------------- */
@@ -200,6 +207,8 @@ function haystack(r) {
 /* The always-on controls (rating, open now, distance) are tested here too, so a
    facet's count is what clicking it would show under them. */
 function matches(r, exceptKey, anyScope = false) {
+  /* A #place= link names one restaurant; nothing else applies while it does. */
+  if (STATE.place) return r.id === STATE.place;
   if (!anyScope && !inScope(r, STATE.scope)) return false;
   if (r.rating == null || r.rating < STATE.minRating) return false;
   if (STATE.q && !haystack(r).includes(STATE.q)) return false;
@@ -270,6 +279,12 @@ function renderRow(r) {
     for (const dl of deliveryLinks(r.name)) links.append(link('deliv', dl.label, dl.url));
   }
   if (links.childNodes.length) row.append(links);
+  /* The owner's other sites on this restaurant: its Omakase rank, award, Deal (family.js). */
+  if (window.Family) {
+    const fam = window.Family.badgeRow(window.Family.badgesFor(FAMILY, r.id, ['eats'])
+      .filter((b) => isHttpURL(b.url)));
+    if (fam) row.append(fam);
+  }
 
   const marks = el('p', 'marks');
   for (const kind of ['saved', 'been']) {
@@ -380,6 +395,7 @@ function renderActive() {
     for (const v of set) chips.push([v, () => { set.delete(v); if (!set.size) STATE.filters.delete(key); }]);
   }
   if (STATE.openAt != null) chips.push([`Open at ${clockLabel(STATE.openAt)}`, () => { STATE.openAt = null; }]);
+  if (STATE.place) chips.push(['One restaurant, from a link', () => { STATE.place = null; }]);
   box.hidden = chips.length === 0;
   for (const [label, undo] of chips) {
     const chip = el('button', 'chip', `${label} ✕`);
@@ -466,6 +482,7 @@ function ask(text) {
   const a = parseAsk(text, askVocab());
   STATE.filters.clear();
   STATE.scope = 'all';  // a question is about the whole guide, not only the award winners
+  STATE.place = null;
   STATE.q = ''; $('#q').value = '';
   STATE.openNow = a.openNow;
   STATE.openAt = a.openAt;
@@ -686,6 +703,7 @@ function wire() {
       $('#q').value = '';
       STATE.openNow = false;
       STATE.openAt = null;
+      STATE.place = null;
       $opt('#askStatus').textContent = '';
       STATE.shown = PAGE;
       apply();
@@ -703,6 +721,7 @@ function wire() {
     STATE.shown = PAGE;
     STATE.view = 'list';
     STATE.scope = DEFAULT_SCOPE;
+    STATE.place = null;
     readHash();
     setView(STATE.view);
   });
@@ -746,6 +765,10 @@ async function boot() {
   wire();
   readHash();
   if (STATE.view === 'map') setView('map'); else apply();
+  /* Extra, never required: the page is complete without it. Redraw once it arrives. */
+  if (window.Family) {
+    window.Family.loadLinks().then((links) => { FAMILY = links; if (links && STATE.view === 'list') apply(); });
+  }
 }
 
 boot();
