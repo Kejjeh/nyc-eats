@@ -20,11 +20,19 @@ Three more ways the count could go DOWN, each closed here (review of
 - A missing file read as "no calls". The committed ledger must exist unless
   the caller explicitly allows a new one.
 
+The mirror is also the SHARED ledger (2026-12): omakase and nyc-restaurants
+bill the same Google account through the legacy Places API, and each now counts
+its calls into `~/.nyceats/quota_ledger.json` (their copied `google_ledger.py`)
+under the `legacy_*` SKUs. Because the count used is the higher of the two files,
+their calls show up here. Every writer of the mirror holds its lock file, so a
+reservation here takes the mirror's lock as well as the repo's.
+
 The month is Google's billing month, which runs on Pacific time. Counting in
 Eastern or UTC would put the first hours of each month in the wrong bucket.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import time
 from datetime import datetime, timezone
@@ -41,7 +49,13 @@ LOCK_WAIT_S = 30
 # SKUs with no charge at all. Counted (so the record is complete) but never capped.
 UNCAPPED = {"text_search_essentials_ids"}
 
-KNOWN_SKUS = UNCAPPED | {
+# Counted by omakase and nyc-restaurants into the shared mirror (legacy Places API).
+# Their own names, because whether they share a free allowance with the SKUs above
+# is not verified (HANDOFF: check the billing report).
+LEGACY_SKUS = {"legacy_text_search", "legacy_place_details", "legacy_contact_data",
+               "legacy_atmosphere_data"}
+
+KNOWN_SKUS = UNCAPPED | LEGACY_SKUS | {
     "text_search_pro", "text_search_enterprise", "text_search_enterprise_atmosphere",
     "nearby_search_pro", "nearby_search_enterprise", "nearby_search_enterprise_atmosphere",
     "place_details_essentials", "place_details_pro", "place_details_enterprise",
@@ -106,7 +120,7 @@ class Ledger:
         if n < 1:
             raise ValueError("reserve at least one call")
         month = billing_month(now)
-        with _FileLock(self.path.with_suffix(".lock")):
+        with _FileLock(self.path.with_suffix(".lock")), _mirror_lock(self.mirror):
             self._load()  # another process may have reserved since we last looked
             used = self.used(sku, month)
             if sku not in UNCAPPED and used + n > self.cap:
@@ -126,6 +140,14 @@ class Ledger:
             raise ValueError(f"unknown SKU {sku!r}; add it to ledger.KNOWN_SKUS with its free cap first")
 
 
+def _mirror_lock(mirror: Path | None):
+    """The shared mirror's lock (held by omakase and nyc-restaurants too), or nothing without a mirror."""
+    if mirror is None:
+        return contextlib.nullcontext()
+    mirror.parent.mkdir(parents=True, exist_ok=True)
+    return _FileLock(mirror.with_suffix(".lock"))
+
+
 class _FileLock:
     """A lock file created exclusively. A stale one (a killed run) is reported, never broken silently."""
 
@@ -143,8 +165,8 @@ class _FileLock:
             except FileExistsError:
                 if time.monotonic() > deadline:
                     raise RuntimeError(
-                        f"{self.path} has been held for {LOCK_WAIT_S}s. If no other nyceats run is going, "
-                        "a killed run left it behind: delete it and run again.") from None
+                        f"{self.path} has been held for {LOCK_WAIT_S}s. If no Google fetch is running in nyc-eats, "
+                        "omakase or nyc-restaurants, a killed run left it behind: delete it and run again.") from None
                 time.sleep(0.05)
 
     def __exit__(self, *exc):

@@ -74,11 +74,12 @@ source fix belongs to nyc-restaurants.
   domains, which points to one shared host or ordering platform limiting the crawl (not checked).
   They count as "not read", so price still counts for them; the next monthly crawl retries them.
 
-- **The ledger sees only this repo's calls.** Google's free allowance is per billing account. ADR 0002
-  assumes omakase and nyc-restaurants use legacy Places SKUs that don't share these caps. That is not
-  verified. Check Google Cloud billing (the SKU report for November) **before February**, when
-  Restaurant Week work resumes. Then record the answer here, so the monthly task may run live in
-  February and March.
+- **The ledger is shared (2026-12).** omakase and nyc-restaurants now count their billed calls
+  (legacy Places API) into `~/.nyceats/quota_ledger.json`, the mirror, under `legacy_*` SKUs, each
+  capped at 950 a month, and `discover` / `plan` print them. Still not verified: whether those legacy
+  SKUs share a free allowance with the new-API SKUs here (ADR 0002 assumes not). Check the Google Cloud
+  billing SKU report **before February**, when Restaurant Week work resumes, and record the answer here,
+  so the monthly task may run live in February and March.
 - **Ledger safety:** a live run holds `data/discover.lock`; every reservation re-reads the ledger under
   `data/quota_ledger.lock`; a copy at `~/.nyceats/quota_ledger.json` wins if the repo copy is ever
   rolled back. A killed run can leave a lock file: delete it only when no run is going.

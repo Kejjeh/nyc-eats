@@ -41,3 +41,7 @@
 .pill.gA { color: #2f6fb5; border-color: #2f6fb5; }
 .pill.gB { color: #2e8b57; border-color: #2e8b57; }
 .pill.gC { color: #c76b00; border-color: #c76b00; }
+
+/* Badges from the owner's other sites (family.js): Omakase rank, award, Deal. */
+.family { margin: .35rem 0 0; font-size: .85rem; color: var(--ink-3); }
+.family a { color: var(--accent); }
