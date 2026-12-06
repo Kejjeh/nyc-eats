@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import paths, spine
 from .jsonio import read_json, write_json
-from .ledger import Ledger, QuotaExhausted, billing_month
+from .ledger import LEGACY_SKUS, Ledger, QuotaExhausted, billing_month
 from .places_api import Client, PlacesError, now_iso, parse_place
 from .plan import POOL_SKU, build_plan
 
@@ -98,6 +98,10 @@ def dry_run(max_calls: int | None, ledger: Ledger | None = None, pool: str | Non
         lines.append(f"{pool:8} {sku:38} {ledger.used(sku):>5} {ledger.remaining(sku):>5} "
                      f"{len(left_items):>10} {sum(i['pages'] for i in left_items):>11} "
                      f"{sum(1 for i in old if i['pool'] == pool):>6} {sum(i['pages'] for i in run):>8}")
+    legacy = {sku: ledger.used(sku) for sku in sorted(LEGACY_SKUS) if ledger.used(sku)}
+    if legacy:
+        lines.append("Also this month, from omakase / nyc-restaurants (legacy Places API, shared ledger): "
+                     + ", ".join(f"{sku} {n}" for sku, n in legacy.items()))
     total = sum(i["pages"] for i in sched)
     lines.append(f"\nThis run: at most {total} calls, every one inside a free monthly allowance "
                  f"(cap 950 per SKU; Google's free tier is 1,000). Expected Google charge: $0.00.")

@@ -107,3 +107,33 @@ def test_a_stale_lock_is_reported_not_broken(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="delete it"):
         Ledger(p, allow_new=True).reserve("text_search_pro", now=NOV)
     assert not p.exists()  # nothing counted, nothing sent
+
+
+def test_calls_the_other_repos_count_into_the_mirror_are_seen_and_kept(tmp_path):
+    """omakase and nyc-restaurants bill the same Google account and count into the mirror only.
+    Before 2026-12 the cap here could not see them; a reservation must not drop them either."""
+    p, m = tmp_path / "l.json", tmp_path / "home" / "quota_ledger.json"
+    m.parent.mkdir()
+    m.write_text('{"months": {"2026-11": {"legacy_text_search": 40, "legacy_atmosphere_data": 52}}}',
+                 encoding="utf-8")
+    led = Ledger(p, mirror=m, allow_new=True)
+    assert led.used("legacy_text_search", "2026-11") == 40
+    assert led.remaining("legacy_atmosphere_data", "2026-11") == CAP - 52
+    led.reserve("text_search_pro", 1, now=NOV)
+    import json
+    for f in (p, m):
+        months = json.loads(f.read_text(encoding="utf-8"))["months"]["2026-11"]
+        assert months["legacy_text_search"] == 40 and months["text_search_pro"] == 1
+
+
+def test_a_reservation_waits_for_the_shared_mirror_lock(tmp_path, monkeypatch):
+    """The other repos hold the mirror's lock while they count; writing the mirror
+    without it could overwrite a count they just made."""
+    import nyceats.ledger as L
+    monkeypatch.setattr(L, "LOCK_WAIT_S", 0.1)
+    p, m = tmp_path / "l.json", tmp_path / "home" / "quota_ledger.json"
+    m.parent.mkdir()
+    (m.parent / "quota_ledger.lock").write_text("999", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="delete it"):
+        Ledger(p, mirror=m, allow_new=True).reserve("text_search_pro", now=NOV)
+    assert not p.exists() and not m.exists()
