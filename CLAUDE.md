@@ -25,6 +25,7 @@ python -m nyceats monthly                       # free: spine + seed + dry run o
 python -m nyceats monthly --live                # the monthly refresh: every pool to its cap, menus, build (scheduled task)
 python -m nyceats build                         # offline: -> docs/data/restaurants.json
 python -m http.server 8771 --directory docs     # view the site; file:// does NOT work (fetch)
+python nyceats/google_ledger.py --remote        # free, works in the cloud: this month's Google calls per SKU vs the 950 cap, all four repos
 ```
 
 `spine` must have run once on a fresh clone: `data/city/dohmh.json` is gitignored (6.5 MB, regenerable).
@@ -38,6 +39,7 @@ Set `PYTHONUTF8=1` on Windows when printing names (macrons, accents).
 | `nyceats/spine.py` | City spine (DOHMH): one row per `camis`; ZIP→borough; `SpineIndex` matches a place to a camis |
 | `nyceats/seed.py` | Seed: open, trusted, 4.2+ rows of the nyc-restaurants SQLite (opened `mode=ro`) |
 | `nyceats/ledger.py` | Quota ledger: counts every Google call before it is sent; refuses past 950 per SKU per Pacific month |
+| `nyceats/google_ledger.py` | The shared Google ledger, byte-identical in omakase, nyc-restaurants and nyc-deals; publishes `~/.nyceats/quota_ledger.json` to branch `quota-ledger` here (needs env `NYC_GOOGLE_LEDGER_TOKEN`) so `--remote` can read it anywhere |
 | `nyceats/places_api.py` | Field masks, `sku_for` (bills at the highest field tier), `parse_place`, `Client` |
 | `nyceats/plan.py` | Discovery plan: four pools (details, themed, nearby, fill), stable item ids, density grid |
 | `nyceats/discover.py` | Dry run / live run; merges results into `data/places.json`; resumes from `data/discovery_state.json` |
