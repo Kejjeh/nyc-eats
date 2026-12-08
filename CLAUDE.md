@@ -14,7 +14,7 @@ Read `HANDOFF.md` for what's next and `GLOSSARY.md` for the terms. Decisions: `d
 
 ```bash
 pip install -r requirements.txt                 # requests, pypdf, pytest, tzdata
-python -m pytest tests -q                       # ~1s. Expect: 174 passed (node tests skip without node)
+python -m pytest tests -q                       # ~1s. Expect: 195 passed (node tests skip without node)
 python -m nyceats spine                         # NETWORK, free: DOHMH + NTA names -> data/city/ (~15 s)
 python -m nyceats seed                          # local, free: nyc-restaurants roster -> data/seed/rw_roster.json
 python -m nyceats plan                          # offline: discovery plan vs this month's ledger
@@ -23,7 +23,7 @@ python -m nyceats discover --live -n 20         # add --pool details/themed/near
 python -m nyceats menus -n 50                   # free, network: read 50 restaurants' own sites -> data/menus.json
 python -m nyceats monthly                       # free: spine + seed + dry run of every pool
 python -m nyceats monthly --live                # the monthly refresh: every pool to its cap, menus, build (scheduled task)
-python -m nyceats build                         # offline: -> docs/data/restaurants.json
+python -m nyceats build                         # offline: -> docs/data/restaurants.json + changes.json (openings/closings)
 python -m http.server 8771 --directory docs     # view the site; file:// does NOT work (fetch)
 python nyceats/google_ledger.py --remote        # free, works in the cloud: this month's Google calls per SKU vs the 950 cap, all four repos
 ```
@@ -44,9 +44,11 @@ Set `PYTHONUTF8=1` on Windows when printing names (macrons, accents).
 | `nyceats/plan.py` | Discovery plan: four pools (details, themed, nearby, fill), stable item ids, density grid |
 | `nyceats/discover.py` | Dry run / live run; merges results into `data/places.json`; resumes from `data/discovery_state.json` |
 | `nyceats/menus.py` | Menu crawl (ADR 0004): robots.txt, menu-link and PDF finder, evidence sentences + prices → `data/menus.json` |
+| `nyceats/changes.py` | Openings and closings (ADR 0007): refresh snapshot `data/changes/YYYY-MM.json`, diff with the last one → feed `docs/data/changes.json`. Run by `build` |
 | `nyceats/build.py` | Scope filter (`leave_out_reason`: review floor, dinner types, ADR 0005), category evidence (ADR 0003), neighborhoods, cuisine, awards, score → payload |
 | `nyceats/names.py` | Name similarity (copied from omakase, threshold 0.80), phone, ZIP, building number |
 | `docs/index.html`, `app.js` | The page (ported from nyc-restaurants `docs/venues.js`); opens on the award winners (ADR 0006) |
+| `docs/changes.html`, `changes.js`, `changes.css` | Openings and closings page, from `data/changes.json`; pure logic tested by `tests/test_changes_page.py` |
 | `docs/core.js` | The page's pure logic; tested under node by `tests/test_site_core.py` |
 | `docs/family.js` | Badges from the owner's other sites and `#place=<place_id>` links, from nyc-deals' `links.json` (its ADR 0003). Copied identically from nyc-deals; tested by `tests/test_family_js.py` |
 | `docs/styles.css`, `venues.css`, `data/boroughs.json` | Copied unchanged from nyc-restaurants; `eats.css` adds ours |
@@ -56,7 +58,7 @@ Set `PYTHONUTF8=1` on Windows when printing names (macrons, accents).
 - **Restaurants are keyed by Google `place_id`.** The seed merges roster rows that share one (25 do, e.g.
   "Babbo" / "Babbo Ristorante e Enoteca") and lists the other names in `also_listed_as`.
 - **Never hand-edit generated files:** `docs/data/restaurants.json`, `data/places.json`,
-  `data/discovery_state.json`, `data/menus.json`, `data/history/*`, `data/seed/rw_roster.json`, `data/city/*`. Never lower a count in
+  `data/discovery_state.json`, `data/menus.json`, `data/history/*`, `data/changes/*`, `docs/data/changes.json`, `data/seed/rw_roster.json`, `data/city/*`. Never lower a count in
   `data/quota_ledger.json`; code only adds to it.
 - **Google costs money.** Only `discover --live` calls Google. Every request goes through `Client`, which
   reserves in the ledger first; there is no other path. Do not add one. Owner OK before every live run.
@@ -74,7 +76,7 @@ Set `PYTHONUTF8=1` on Windows when printing names (macrons, accents).
 
 ## Before you finish any task
 
-1. `python -m pytest tests -q` → `174 passed` (more if you added tests). CI runs the same on push and PR.
+1. `python -m pytest tests -q` → `195 passed` (more if you added tests). CI runs the same on push and PR.
 2. `python -m nyceats build` → exits 0; `restaurants` did not drop unless you meant it (9,588 on 2026-11-10,
    after the November fill searches); check `left_out` and `neighborhood_match` in the printed meta.
 3. `git diff --stat` → only files you meant to change. A changed page file has its `?v=` bumped.

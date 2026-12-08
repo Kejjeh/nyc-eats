@@ -105,6 +105,35 @@ def latest_grades(rows: list[dict]) -> dict[str, dict]:
     return best
 
 
+# A new restaurant's first visit from the health department is its pre-permit inspection, made while
+# it is operating ("Pre-permit (Operational) / Initial Inspection"). A new owner gets a new camis and
+# a new pre-permit inspection too, so an opening can also be a restaurant under new ownership.
+PRE_PERMIT = "Pre-permit (Operational)%"
+
+
+def fetch_openings(session, today: date | None = None) -> dict[str, str]:
+    """camis -> date of its first pre-permit (operational) inspection in the window: when it opened."""
+    since = (today or date.today()) - timedelta(days=WINDOW_DAYS)
+    r = session.get(DOHMH_URL, timeout=120, params={
+        "$select": "camis,min(inspection_date) as opened",
+        "$where": f"inspection_date > '{since.isoformat()}T00:00:00' AND inspection_type like '{PRE_PERMIT}'",
+        "$group": "camis", "$limit": 100000})
+    r.raise_for_status()
+    rows = r.json()
+    if len(rows) >= 100000:
+        raise RuntimeError("DOHMH pre-permit inspections hit the row limit exactly; openings would be truncated")
+    return opening_dates(rows)
+
+
+def opening_dates(rows: list[dict]) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for r in rows:
+        camis, d = r.get("camis"), (r.get("opened") or "")[:10]
+        if camis and d and (camis not in out or d < out[camis]):
+            out[camis] = d
+    return out
+
+
 def fetch_nta_names(session) -> dict[str, str]:
     r = session.get(NTA_URL, timeout=60, params={"$select": "nta_code,nta_name", "$where": "year='2010'",
                                                 "$limit": 1000})
@@ -120,6 +149,9 @@ def refresh(session=None) -> dict:
     grades = fetch_grades(session)
     for s in spine:
         s.update(grades.get(s["camis"], {"grade": None, "grade_date": None}))
+    openings = fetch_openings(session)
+    for s in spine:
+        s["opened"] = openings.get(s["camis"])
     names = fetch_nta_names(session)
     missing = sorted({s["nta"] for s in spine if s["nta"]} - set(names))
     if missing:
@@ -132,7 +164,9 @@ def refresh(session=None) -> dict:
     write_json(paths.NTA_NAMES, names, compact_rows=True)
     return {"restaurants": len(spine), "by_borough": dict(Counter(s["borough"] for s in spine)),
             "no_nta": sum(1 for s in spine if not s["nta"]), "nta_names": len(names),
-            "graded": dict(Counter(s["grade"] for s in spine if s["grade"]))}
+            "graded": dict(Counter(s["grade"] for s in spine if s["grade"])),
+            # Zero here means the inspection_type text changed upstream (PRE_PERMIT), not a city with no openings.
+            "with_pre_permit_inspection": sum(1 for s in spine if s["opened"])}
 
 
 def load() -> list[dict]:

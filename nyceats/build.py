@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from datetime import datetime, timezone
 
-from . import paths, spine
+from . import changes, paths, spine
 from .jsonio import read_json, write_json
 from .ledger import billing_month
 from .menus import current_evidence
@@ -213,6 +213,19 @@ def leave_out_reason(g: dict | None, rating, borough, reviews) -> str | None:
     return None
 
 
+def locate(index, name, phone, zip_code, address, lat, lng) -> tuple[dict | None, str | None, str]:
+    """(DOHMH record or None, NTA code or None, how the neighborhood was found). ADR 0001."""
+    rec, how = index.match(name, phone, zip_code, address)
+    nta, where = (rec["nta"], "matched by " + how) if rec else (None, None)
+    if not nta:
+        nta = index.nta_at(zip_code, address)
+        where = "neighborhood from same-building records" if nta else None
+    if not nta:
+        nta = index.nta_near(lat, lng)
+        where = "neighborhood from records on the block" if nta else "no neighborhood"
+    return rec, nta, where
+
+
 def write_payload(path, meta: dict, rows: list[dict]) -> None:
     """The page's data file: readable meta, then one restaurant per line.
 
@@ -240,7 +253,7 @@ def build(write: bool = True) -> dict:
     zb = spine.zip_boroughs(sp)
     index = spine.SpineIndex(sp)
 
-    rows, left_out, matched, untagged = [], Counter(), Counter(), []
+    rows, left_out, matched, untagged, closed = [], Counter(), Counter(), [], []
     for pid in sorted(set(seed) | set(places)):
         g, s = places.get(pid), seed.get(pid)
         name = (g or {}).get("name") or (s or {}).get("name")
@@ -253,19 +266,25 @@ def build(write: bool = True) -> dict:
         zip_code = zip_from_address(address)
         borough = zb.get(zip_code) or (s or {}).get("borough")
         reason = leave_out_reason(g, rating, borough, reviews)
-        if reason:
-            left_out[reason] += 1
-            continue
-        rec, how = index.match(name, (g or {}).get("phone"), zip_code, address)
         lat = (g or {}).get("lat") if g and g.get("lat") is not None else (s or {}).get("lat")
         lng = (g or {}).get("lng") if g and g.get("lng") is not None else (s or {}).get("lng")
-        nta, where = (rec["nta"], "matched by " + how) if rec else (None, None)
-        if not nta:
-            nta = index.nta_at(zip_code, address)
-            where = "neighborhood from same-building records" if nta else None
-        if not nta:
-            nta = index.nta_near(lat, lng)
-            where = "neighborhood from records on the block" if nta else "no neighborhood"
+        if reason:
+            left_out[reason] += 1
+            # A place the guide would show if Google did not call it closed is a closing (changes.py).
+            if g and g.get("business_status") in changes.CLOSED and \
+                    leave_out_reason({**g, "business_status": None}, rating, borough, reviews) is None:
+                rec, nta, _ = locate(index, name, g.get("phone"), zip_code, address, lat, lng)
+                closed.append({
+                    "id": pid, "name": name, "address": address, "borough": borough,
+                    "neighborhood": nta_names.get(nta) if nta else None,
+                    "cuisine": cuisine_of(g.get("primary_type"), rec["cuisine"] if rec else None),
+                    "rating": rating, "reviews": reviews, "price": g.get("price_level"),
+                    "awards": award_badges((s or {}).get("awards", [])),
+                    "website": g.get("website"),
+                    "maps_url": g.get("maps_url") or f"https://www.google.com/maps/place/?q=place_id:{pid}",
+                    "status": g["business_status"], "checked": (g.get("fetched_at") or "")[:10] or None})
+            continue
+        rec, nta, where = locate(index, name, (g or {}).get("phone"), zip_code, address, lat, lng)
         matched[where] += 1
         menu = menus.get(pid)
         why = category_reasons(g, untagged, menu)
@@ -294,6 +313,8 @@ def build(write: bool = True) -> dict:
             "lat": lat, "lng": lng,
             # The city's letter grade, only for a restaurant matched to its own inspection record.
             "grade": {"letter": rec["grade"], "date": rec["grade_date"]} if rec and rec.get("grade") else None,
+            # The city's first pre-permit inspection of this restaurant, when it was in the last 18 months.
+            "opened": rec.get("opened") if rec else None,
             "source": "google" if g else "roster",
             "checked": ((g or {}).get("fetched_at") or "")[:10] or None,
         })
@@ -336,6 +357,7 @@ def build(write: bool = True) -> dict:
             raise RuntimeError(f"payload would shrink from {old['meta']['restaurants']} to {len(rows)} rows; "
                                "refusing. Check the inputs before publishing a thinner guide.")
         write_payload(paths.SITE_DATA, meta, rows)
+        meta["changes"] = changes.update(rows, closed, places)
         write_json(paths.HISTORY / f"{month}.json", {r["id"]: [r["rating"], r["reviews"]] for r in rows},
                    compact_rows=True)
     return meta
