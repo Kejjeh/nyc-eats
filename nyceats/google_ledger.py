@@ -174,7 +174,7 @@ PUBLISHED_URL = f"https://github.com/{PUBLISH_REPO}/blob/{PUBLISH_BRANCH}/{PUBLI
 # Uncapped (no charge) SKUs nyc-eats counts; shown, never warned about.
 FREE_SKUS = {"text_search_essentials_ids"}
 
-_state = {"last": 0.0, "pending": None, "atexit": False, "warned": False}
+_state = {"last": None, "pending": None, "atexit": False, "warned": False}
 
 
 def _is_shared_ledger(path: Path) -> bool:
@@ -191,7 +191,7 @@ def publish_soon(path: Path) -> None:
     """Publish now if the last publish was a minute ago, else once more when the process exits."""
     if not os.environ.get(TOKEN_ENV) or not _is_shared_ledger(path):
         return
-    if time.monotonic() - _state["last"] >= PUBLISH_EVERY_S:
+    if _state["last"] is None or time.monotonic() - _state["last"] >= PUBLISH_EVERY_S:
         _state["pending"] = None
         publish(path)
         return
@@ -324,7 +324,14 @@ def main(argv: list[str] | None = None) -> int:
         ok = publish()
         print(f"published to {PUBLISHED_URL}" if ok else "not published (see the warning above)")
         return 0 if ok else 1
-    data = read_published() if args.remote else _read(ledger_path())
+    try:
+        data = read_published() if args.remote else _read(ledger_path())
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        print(f"Nothing published yet at {PUBLISHED_URL}. On the PC, set {TOKEN_ENV} and run "
+              "`python google_ledger.py --publish` (or make any Google call).")
+        return 1
     print(report(data, args.month))
     return 0
 
