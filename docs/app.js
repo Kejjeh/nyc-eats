@@ -281,7 +281,7 @@ function renderRow(r) {
   if (links.childNodes.length) row.append(links);
   /* The owner's other sites on this restaurant: its Omakase rank, award, Deal (family.js). */
   if (window.Family) {
-    const fam = window.Family.badgeRow(window.Family.badgesFor(FAMILY, r.id, ['eats'])
+    const fam = window.Family.badgeRow(window.Family.badgesFor(FAMILY, r.id, ['eats', 'grade'])
       .filter((b) => isHttpURL(b.url)));
     if (fam) row.append(fam);
   }
