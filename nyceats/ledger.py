@@ -29,6 +29,9 @@ reservation here takes the mirror's lock as well as the repo's.
 
 The month is Google's billing month, which runs on Pacific time. Counting in
 Eastern or UTC would put the first hours of each month in the wrong bucket.
+
+After each reservation the mirror is also published for reading from anywhere, by the shared
+`google_ledger.publish_soon` (see that file; needs env NYC_GOOGLE_LEDGER_TOKEN, else a no-op).
 """
 from __future__ import annotations
 
@@ -39,7 +42,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import paths
+from . import google_ledger, paths
 from .jsonio import read_json, write_json
 
 CAP = 950
@@ -133,6 +136,9 @@ class Ledger:
                 write_json(self.mirror, {"months": self.data["months"],
                                          "notes": f"Mirror of {self.path}; never lower a count."})
             write_json(self.path, self.data)
+        if self.mirror is not None:
+            # Outside the locks: the published copy (google_ledger.py) is for reading from anywhere.
+            google_ledger.publish_soon(self.mirror)
 
     @staticmethod
     def _check(sku: str) -> None:
