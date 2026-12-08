@@ -62,9 +62,10 @@ def test_award_badges_keep_the_latest_year_and_a_fixed_order():
 
 @pytest.fixture
 def inputs(tmp_path, monkeypatch):
-    for name in ("SPINE", "NTA_NAMES", "SEED", "PLACES", "SITE_DATA", "MENUS"):
+    for name in ("SPINE", "NTA_NAMES", "SEED", "PLACES", "SITE_DATA", "MENUS", "CHANGES_FEED"):
         monkeypatch.setattr(paths, name, tmp_path / f"{name}.json")
     monkeypatch.setattr(paths, "HISTORY", tmp_path / "history")
+    monkeypatch.setattr(paths, "CHANGES", tmp_path / "changes")
     write_json(paths.SPINE, [
         {"camis": "1", "name": "LE BERNARDIN", "borough": "Manhattan", "building": "155", "street": "W 51",
          "zip": "10019", "phone": "2125541515", "cuisine": "French", "nta": "MN17", "lat": None, "lng": None,
