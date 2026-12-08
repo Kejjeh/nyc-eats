@@ -42,6 +42,9 @@ THEMES = [
     ("octopus", "octopus restaurant", "Unusual proteins"),
     ("uni", "sea urchin uni", "Unusual proteins"),
     ("peking-duck", "peking duck", "Unusual proteins"),
+    # Not a dinner theme: it widens omakase's bagel list, which is seeded from places.json (omakase
+    # ADR 0008). Most results are bagel_shop and stay out of this guide (not sit-down).
+    ("bagels", "bagel shop", "Bagels"),
 ]
 THEME_CATEGORY = {slug: cat for slug, _, cat in THEMES}
 MAX_PAGES = 3

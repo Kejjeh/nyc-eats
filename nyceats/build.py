@@ -66,6 +66,7 @@ THEME_WORDS = {
     "goat": r"goat|chivo|cabrito|mutton", "rabbit": r"rabbit|conejo|lapin|coniglio",
     "eel": r"\beel|unagi|anago", "octopus": r"octopus|pulpo|polpo|tako",
     "uni": r"\buni\b|sea urchin|erizo", "peking-duck": r"peking|roast duck|duck",
+    "bagels": r"bagel",
 }
 # What the menu crawl (menus.MENU_WORDS) found on the restaurant's own site counts for the
 # category it names. This is the evidence ADR 0003 asked for, and the strongest kind.
