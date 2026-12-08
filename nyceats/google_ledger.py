@@ -174,7 +174,7 @@ PUBLISHED_URL = f"https://github.com/{PUBLISH_REPO}/blob/{PUBLISH_BRANCH}/{PUBLI
 # Uncapped (no charge) SKUs nyc-eats counts; shown, never warned about.
 FREE_SKUS = {"text_search_essentials_ids"}
 
-_state = {"last": 0.0, "pending": None, "atexit": False, "warned": False}
+_state = {"last": None, "pending": None, "atexit": False, "warned": False}
 
 
 def _is_shared_ledger(path: Path) -> bool:
@@ -191,7 +191,7 @@ def publish_soon(path: Path) -> None:
     """Publish now if the last publish was a minute ago, else once more when the process exits."""
     if not os.environ.get(TOKEN_ENV) or not _is_shared_ledger(path):
         return
-    if time.monotonic() - _state["last"] >= PUBLISH_EVERY_S:
+    if _state["last"] is None or time.monotonic() - _state["last"] >= PUBLISH_EVERY_S:
         _state["pending"] = None
         publish(path)
         return

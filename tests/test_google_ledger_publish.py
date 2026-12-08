@@ -18,7 +18,7 @@ from nyceats.ledger import Ledger
 
 @pytest.fixture(autouse=True)
 def fresh_state(monkeypatch):
-    monkeypatch.setattr(G, "_state", {"last": 0.0, "pending": None, "atexit": False, "warned": False})
+    monkeypatch.setattr(G, "_state", {"last": None, "pending": None, "atexit": False, "warned": False})
 
 
 def _ledger(tmp_path, counts):
