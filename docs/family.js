@@ -2,7 +2,8 @@
 //
 // Copied, not imported, into every site of the family (the owner's copy-not-package rule):
 //   nyc-deals docs/family.js (the original), nyc-eats docs/family.js,
-//   nyc-restaurants docs/family.js, omakase docs/family.js. Keep the copies identical.
+//   nyc-restaurants docs/family.js, omakase docs/family.js, nyc-health-grades
+//   docs/family.js, nyc-food docs/family.js. Keep the copies identical.
 //
 // The index is nyc-deals' docs/links.json (deals/links.py, ADR 0003 there), served at
 // /nyc-deals/links.json. Every site is on kejjeh.github.io, so the fetch is same-origin
@@ -23,6 +24,8 @@
   // More indexes merged in by site key. Each is {site: {name, url}, places: {place_id: {label}}}.
   const EXTRA = [
     { key: 'grade', url: '/nyc-health-grades/grades.json' },
+    // The neighborhood hub: "More in <neighborhood>", linking to that neighborhood's page.
+    { key: 'hood', url: '/nyc-food/places.json' },
   ];
   const ORIGIN = 'https://kejjeh.github.io/';
   // Google place_ids are URL-safe base64-ish tokens. Anything else in a hash is ignored.
