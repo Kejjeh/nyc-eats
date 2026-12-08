@@ -324,7 +324,14 @@ def main(argv: list[str] | None = None) -> int:
         ok = publish()
         print(f"published to {PUBLISHED_URL}" if ok else "not published (see the warning above)")
         return 0 if ok else 1
-    data = read_published() if args.remote else _read(ledger_path())
+    try:
+        data = read_published() if args.remote else _read(ledger_path())
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        print(f"Nothing published yet at {PUBLISHED_URL}. On the PC, set {TOKEN_ENV} and run "
+              "`python google_ledger.py --publish` (or make any Google call).")
+        return 1
     print(report(data, args.month))
     return 0
 
