@@ -1,17 +1,17 @@
 {"meta": {
- "compared_with": null,
+ "compared_with": "2026-11",
  "counts": {
   "closings": 111,
   "joined": 0,
   "openings": 871,
   "reopenings": 0
  },
- "generated_at": "2026-12-08T03:51:20Z",
+ "generated_at": "2026-12-08T04:06:32Z",
  "keep_days": 365,
  "opening_days": 365,
- "refresh": "2026-11",
+ "refresh": "2026-12",
  "this_refresh": {
-  "closings": 111,
+  "closings": 0,
   "joined": 0,
   "reopenings": 0
  }
