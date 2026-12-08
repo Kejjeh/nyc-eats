@@ -61,3 +61,49 @@ def test_a_missing_or_broken_index_loads_as_null_never_an_error():
     assert run("F.loadLinks(async () => ({ ok: false }))") is None
     assert run("F.loadLinks(async () => { throw new Error('offline'); })") is None
     assert run("F.loadLinks(async () => ({ ok: true, json: async () => ({ nope: 1 }) }))") is None
+
+
+GRADES = {
+    "site": {"name": "NYC health grades", "url": "https://kejjeh.github.io/nyc-health-grades/#place={place_id}"},
+    "places": {
+        "ChIJ0Zb6HANZwokRnGIntPyqjLQ": {"label": "Health grade A", "grade": "A"},
+        "ChIJonlygradedonlygraded": {"label": "Health grade B"},
+        "ChIJnolabelnolabelnolabel": {"grade": "C"},
+    },
+}
+
+
+def fetch_from(routes: dict) -> str:
+    """A fetch stand-in serving `routes` {url: body}; a url not listed is a 404, a body of None throws."""
+    return (f"(async (url) => {{ const R = {json.dumps(routes)}; if (!(url in R)) return {{ ok: false }};"
+            f" if (R[url] === null) throw new Error('offline'); return {{ ok: true, json: async () => R[url] }}; }})")
+
+
+def test_the_health_grades_index_joins_as_one_more_site():
+    """Every site shows a grade badge with no change to its own code: loadLinks merges EXTRA indexes in."""
+    got = run(f"F.loadLinks({fetch_from({'/nyc-deals/links.json': LINKS, '/nyc-health-grades/grades.json': GRADES})})"
+              ".then((L) => [F.badgesFor(L, 'ChIJ0Zb6HANZwokRnGIntPyqjLQ', ['eats']),"
+              " F.badgesFor(L, 'ChIJonlygradedonlygraded', []), F.badgesFor(L, 'ChIJnolabelnolabelnolabel', [])])")
+    both, only_grade, unlabelled = got
+    assert [b["key"] for b in both] == ["roster", "grade"]
+    assert both[1] == {"key": "grade", "site": "NYC health grades", "label": "Health grade A",
+                       "url": "https://kejjeh.github.io/nyc-health-grades/#place=ChIJ0Zb6HANZwokRnGIntPyqjLQ"}
+    assert [b["label"] for b in only_grade] == ["Health grade B"]
+    assert unlabelled == []
+
+
+def test_one_index_failing_never_takes_the_other_down():
+    links_only = run(f"F.loadLinks({fetch_from({'/nyc-deals/links.json': LINKS, '/nyc-health-grades/grades.json': None})})")
+    assert links_only == LINKS
+    grades_only = run(f"F.loadLinks({fetch_from({'/nyc-health-grades/grades.json': GRADES})})"
+                      ".then((L) => F.badgesFor(L, 'ChIJ0Zb6HANZwokRnGIntPyqjLQ', []))")
+    assert [b["label"] for b in grades_only] == ["Health grade A"]
+
+
+def test_a_malformed_or_off_origin_extra_index_adds_no_badge():
+    bad = [{"places": GRADES["places"]}, {"site": GRADES["site"], "places": None},
+           {"site": {"name": "x", "url": "https://example.com/#place={place_id}"}, "places": GRADES["places"]}]
+    for extra in bad:
+        got = run(f"F.loadLinks({fetch_from({'/nyc-deals/links.json': LINKS, '/nyc-health-grades/grades.json': extra})})"
+                  ".then((L) => F.badgesFor(L, 'ChIJ0Zb6HANZwokRnGIntPyqjLQ', ['eats']).map((b) => b.key))")
+        assert got == ["roster"]
