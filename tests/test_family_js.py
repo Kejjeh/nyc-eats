@@ -107,3 +107,18 @@ def test_a_malformed_or_off_origin_extra_index_adds_no_badge():
         got = run(f"F.loadLinks({fetch_from({'/nyc-deals/links.json': LINKS, '/nyc-health-grades/grades.json': extra})})"
                   ".then((L) => F.badgesFor(L, 'ChIJ0Zb6HANZwokRnGIntPyqjLQ', ['eats']).map((b) => b.key))")
         assert got == ["roster"]
+
+
+HOODS = {
+    "site": {"name": "NYC Food by neighborhood", "url": "https://kejjeh.github.io/nyc-food/#place={place_id}"},
+    "places": {"ChIJ0Zb6HANZwokRnGIntPyqjLQ": {"label": "More in West Village", "hood": "west-village"}},
+}
+
+
+def test_the_neighborhood_hub_index_adds_a_more_in_badge_after_the_grade():
+    """The hub (nyc-food) publishes places.json in the EXTRA shape: every site links a place to its neighborhood page."""
+    got = run(f"F.loadLinks({fetch_from({'/nyc-deals/links.json': LINKS, '/nyc-health-grades/grades.json': GRADES, '/nyc-food/places.json': HOODS})})"
+              ".then((L) => F.badgesFor(L, 'ChIJ0Zb6HANZwokRnGIntPyqjLQ', ['eats']))")
+    assert [b["key"] for b in got] == ["roster", "grade", "hood"]
+    assert got[2] == {"key": "hood", "site": "NYC Food by neighborhood", "label": "More in West Village",
+                      "url": "https://kejjeh.github.io/nyc-food/#place=ChIJ0Zb6HANZwokRnGIntPyqjLQ"}
