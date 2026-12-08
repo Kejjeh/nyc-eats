@@ -39,7 +39,15 @@ left to run). Expected Google charge: $0.00.
      their nearby quarters have not run first.
    The end-to-end chain (spine, seed, dry run, build, menus, build) was run without Google on 2026-11-10:
    exit 0, 6,433 restaurants, and only files the task is allowed to commit changed.
-2. **JavaScript-only sites.** About 6% of the sites read show no text without JavaScript, so they stay
+2. **Openings and closings (2026-12-08, ADR 0007).** Page `docs/changes.html`, feed `docs/data/changes.json`,
+   built by `build` from refresh snapshots in `data/changes/`. No Google calls. The November snapshot is the
+   baseline: its 111 closed places show with no open date. The first real diff comes with December's
+   refresh, which must commit `data/changes/2026-12.json` and `docs/data/changes.json` with the rest of the
+   data. **Openings stay empty until the spine is refreshed** (`python -m nyceats spine`, free; the monthly
+   refresh does it), which now also fetches each restaurant's first pre-permit inspection. Check that the
+   spine summary's `with_pre_permit_inspection` is not 0; 0 means the city renamed the inspection type
+   (`spine.PRE_PERMIT`). Not checked from the cloud: the city's data host is blocked there.
+2b. **JavaScript-only sites.** About 6% of the sites read show no text without JavaScript, so they stay
    "not checked". PDF menus are read since 2026-11-10 (ADR 0004 amendment).
 3. **The Pool** (Google type event venue) is out under ADR 0005; adding one place by hand would need a
    pin mechanism this repo does not have.

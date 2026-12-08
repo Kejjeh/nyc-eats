@@ -43,6 +43,12 @@ One term, one meaning. Code, docs and the page use these exactly.
 - **My list** — Saved / Been there marks, kept in the viewer's browser only (`localStorage`).
 - **Freshness** — "New to the guide" (not in last month's snapshot) and "Rising" (rating up 0.1+ on 10+ new
   reviews), from `data/history/YYYY-MM.json`, which `build` writes each run. The first month flags nothing.
+- **Opening** — a guide restaurant whose first pre-permit (operational) city inspection is within the last
+  year (`spine.fetch_openings`, `changes.OPENING_DAYS`). Dated by the city, never by Google (ADR 0007).
+- **Closing / Reopening** — a guide-worthy place whose Google `business_status` changed between two
+  refresh snapshots (`data/changes/YYYY-MM.json`). Logged in `docs/data/changes.json` for a year (ADR 0007).
+- **Refresh snapshot** — `data/changes/YYYY-MM.json`, written by `build`, keyed by the month of the newest
+  Google record (not the build's month), so rebuilding the same data is idempotent.
 - **Score** — the rating shrunk toward the guide's mean by `PRIOR` (150) reviews; the default sort.
 - **In scope** — passes `build.leave_out_reason`: four boroughs, operational, rated 4.2+, 20+ reviews
   (`MIN_REVIEWS`), sit-down. A deli, sandwich shop, cafe or wine bar counts as sit-down when Google says

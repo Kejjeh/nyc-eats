@@ -9,6 +9,10 @@
 // and passes `connect-src 'self'`. A site that cannot load it shows no badges and
 // works exactly as before: the index is extra, never required.
 //
+// Sites that publish their own index in the same shape, {site: {name, url}, places:
+// {place_id: {label}}}, are listed in EXTRA; each joins the index as one more site key.
+// One that cannot be loaded is left out, like links.json itself.
+//
 // A badge links to `<site>#place=<place_id>`, and each site opens that restaurant
 // when its page is loaded with that hash. Badges are labels side by side, never a
 // combined score (nyc-deals owner decision, 2026-11-22).
@@ -16,6 +20,10 @@
   'use strict';
 
   const LINKS_URL = '/nyc-deals/links.json';
+  // More indexes merged in by site key. Each is {site: {name, url}, places: {place_id: {label}}}.
+  const EXTRA = [
+    { key: 'grade', url: '/nyc-health-grades/grades.json' },
+  ];
   const ORIGIN = 'https://kejjeh.github.io/';
   // Google place_ids are URL-safe base64-ish tokens. Anything else in a hash is ignored.
   const PLACE_ID = /^[A-Za-z0-9_-]{10,300}$/;
@@ -44,16 +52,39 @@
     return out;
   }
 
-  /** The index, or null when it cannot be had. Never throws. */
-  async function loadLinks(fetchImpl) {
+  /** A fetched JSON document, or null when it cannot be had. Never throws. */
+  async function getJSON(fetchImpl, url) {
     try {
-      const res = await (fetchImpl || fetch)(LINKS_URL, { cache: 'no-cache' });
+      const res = await (fetchImpl || fetch)(url, { cache: 'no-cache' });
       if (!res.ok) return null;
       const data = await res.json();
-      return data && typeof data.places === 'object' && typeof data.sites === 'object' ? data : null;
+      return data && typeof data === 'object' ? data : null;
     } catch (e) {
       return null;
     }
+  }
+
+  /** Merge one EXTRA index into `links` under `key`. A malformed one changes nothing. */
+  function mergeExtra(links, key, extra) {
+    if (!extra || !extra.site || typeof extra.site.url !== 'string' || !extra.places ||
+        typeof extra.places !== 'object' || Object.hasOwn(links.sites, key)) return;
+    links.sites[key] = { name: String(extra.site.name || key), url: extra.site.url };
+    for (const [id, entry] of Object.entries(extra.places)) {
+      if (!entry || typeof entry.label !== 'string' || !entry.label) continue;
+      if (!Object.hasOwn(links.places, id)) links.places[id] = {};
+      links.places[id][key] = entry.label;
+    }
+  }
+
+  /** links.json with every EXTRA index merged in, or null when none of them can be had. Never throws. */
+  async function loadLinks(fetchImpl) {
+    const [base, ...extras] = await Promise.all(
+      [LINKS_URL, ...EXTRA.map((e) => e.url)].map((url) => getJSON(fetchImpl, url)));
+    const ok = !!(base && base.places && base.sites && typeof base.places === 'object' &&
+                  typeof base.sites === 'object');
+    const links = ok ? base : { sites: {}, places: {} };
+    EXTRA.forEach((e, i) => mergeExtra(links, e.key, extras[i]));
+    return ok || Object.keys(links.sites).length ? links : null;
   }
 
   /** A <p class="family"> of badge links for a card, or null when there are none. DOM only. */
@@ -73,7 +104,7 @@
     return p;
   }
 
-  const api = { LINKS_URL, placeFromHash, badgesFor, loadLinks, badgeRow };
+  const api = { LINKS_URL, EXTRA, placeFromHash, badgesFor, loadLinks, badgeRow };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Family = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
