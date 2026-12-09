@@ -129,3 +129,25 @@ def test_the_page_opens_on_award_winners_and_everything_adds_the_rest():
 def test_an_unknown_scope_is_a_bug_not_everything():
     assert run("(() => { try { E.inScope({awards: []}, 'award'); return 'no error'; }"
                " catch (e) { return e.message; } })()") == "unknown scope award"
+
+
+SUBWAY = {
+    "routes": {"1": {"name": "1", "color": "#EE352E"}, "A": {"name": "A", "color": "#0062CF"},
+               "GS": {"name": "S", "color": "#7C858C"}, "FS": {"name": "S", "color": "#7C858C"}},
+    "lines": [{"route": "1", "path": [[40.8, -73.96], [40.81, -73.96]]}, {"route": "A", "path": [[40.8, -73.95], [40.81, -73.95]]}],
+    "stations": [{"name": "96 St", "lat": 40.79, "lng": -73.97, "routes": ["1"]},
+                 {"name": "Jay St", "lat": 40.69, "lng": -73.98, "routes": ["A"]},
+                 {"name": "Shuttle", "lat": 40.7, "lng": -73.9, "routes": ["GS", "FS"]}],
+}
+
+
+def test_subway_choice_keeps_only_the_lines_asked_for():
+    """The map's "1 2 3 and 4 5 6" choice must not draw the A, and two shuttles read as one S."""
+    sub = json.dumps(SUBWAY)
+    all_ = run(f"E.subwayLayer({sub}, 'all')")
+    assert [s["label"] for s in all_["stations"]] == ["1", "A", "S"]
+    assert all_["lines"][0]["color"] == "#EE352E"
+    mine = run(f"E.subwayLayer({sub}, '123456')")
+    assert [l["route"] for l in mine["lines"]] == ["1"] and [s["name"] for s in mine["stations"]] == ["96 St"]
+    assert run(f"E.subwayLayer({sub}, 'off')") == {"lines": [], "stations": []}
+    assert run("E.subwayLayer(null, 'all')") == {"lines": [], "stations": []}   # subway.json failed: map still works

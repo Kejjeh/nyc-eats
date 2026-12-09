@@ -9,10 +9,11 @@
 'use strict';
 
 const { fold, isHttpURL, isOpenAt, nycNow, weightedRating, distanceMi, priceLabel, deliveryLinks,
-        awardKind, parseAsk, inScope } = window.EATS;
+        awardKind, parseAsk, inScope, subwayLayer, SUBWAY_CHOICES } = window.EATS;
 
 const DATA_URL = 'data/restaurants.json';
-const BOROUGHS_URL = 'data/boroughs.json';
+const SUBWAY_URL = 'data/subway.json';   // copied from nyc-deals (scripts/build_subway.py, MTA GTFS)
+const LEAFLET = 'vendor/leaflet-1.9.4/';
 const GEOSEARCH = 'https://geosearch.planninglabs.nyc/v2/search';
 const FETCH_TIMEOUT_MS = 15000;
 const PAGE = 100;
@@ -548,66 +549,110 @@ async function geocode(text) {
   }
 }
 
-/* ---------- map (hand-drawn SVG shoreline; no tiles, no third party) ----- */
+/* ---------- map (Leaflet + CARTO tiles + MTA subway; loaded on first open) -- */
 
-const svgEl = (tag, attrs) => {
-  const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
-  return n;
-};
+const NYC_BOUNDS = [[40.57, -74.03], [40.92, -73.73]];   // the four boroughs this guide covers
+const SUBWAY_KEY = 'nyc-eats.subway';
 let MAP = null;
 let MAP_LOADING = false;
 
-function buildMap(geo) {
-  const shapes = geo.boroughs.filter((b) => b.name !== 'Staten Island');
-  const pts = shapes.flatMap((b) => b.rings.flat());
-  const lngs = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
-  const lng0 = Math.min(...lngs), lng1 = Math.max(...lngs), lat0 = Math.min(...lats), lat1 = Math.max(...lats);
-  const K = Math.cos(((lat0 + lat1) / 2) * Math.PI / 180);
-  const W = 700, scale = W / ((lng1 - lng0) * K), H = Math.round((lat1 - lat0) * scale), PAD = 8;
-  const project = (lat, lng) => [PAD + (lng - lng0) * K * scale, PAD + (lat1 - lat) * scale];
-  const svg = svgEl('svg', { viewBox: `0 0 ${W + 2 * PAD} ${H + 2 * PAD}`, role: 'img',
-    'aria-label': 'Dot map of the current selection. The list view has the same restaurants with full details.' });
-  const land = svgEl('g', { class: 'mapLand' });
-  for (const b of shapes) {
-    for (const ring of b.rings) {
-      land.append(svgEl('path', {
-        d: 'M' + ring.map(([x, y]) => project(y, x).map((n) => n.toFixed(1)).join(' ')).join('L') + 'Z' }));
-    }
+function loadScript(src) {
+  return new Promise((ok, fail) => {
+    const tag = document.createElement('script');
+    tag.src = src; tag.onload = ok; tag.onerror = () => fail(new Error('could not load the map library'));
+    document.head.append(tag);
+  });
+}
+
+function isDark() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+function buildMap(subway) {
+  const L = window.L;
+  const m = L.map('mapWrap', { preferCanvas: true }).fitBounds(NYC_BOUNDS);
+  m.createPane('subway').style.zIndex = 350;   // under the restaurants (overlayPane is 400)
+  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${isDark() ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, {
+    subdomains: 'abc', maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a> · Subway: MTA',
+  }).addTo(m);
+  let choice = 'all';
+  try { const saved = localStorage.getItem(SUBWAY_KEY); if (saved in SUBWAY_CHOICES) choice = saved; } catch (e) { /* defaults */ }
+  const map = { L, m, subway, choice, subwayLayer: L.layerGroup().addTo(m), dots: L.layerGroup().addTo(m),
+                drawn: null, fitKey: null };
+  m.on('zoomend', () => drawSubway(map));
+  return map;
+}
+
+function drawSubway(map) {
+  const { L, m } = map;
+  const close = m.getZoom() >= 13;
+  const key = `${map.choice}|${close}`;
+  if (map.drawn === key) return;
+  map.drawn = key;
+  map.subwayLayer.clearLayers();
+  const { lines, stations } = subwayLayer(map.subway, map.choice);
+  for (const l of lines) {
+    L.polyline(l.path, { pane: 'subway', color: l.color, weight: 3, opacity: 0.85, interactive: false }).addTo(map.subwayLayer);
   }
-  svg.append(land);
-  const dots = svgEl('g', { class: 'mapDots' });
-  svg.append(dots);
-  return { svg, dots, project };
+  if (!close) return;   // stations only once their names can be read
+  for (const s of stations) {
+    const tip = el('span', null, `${s.name} · ${s.label}`);
+    L.circleMarker([s.lat, s.lng], { pane: 'subway', radius: 3.5, color: '#1d1b17', weight: 1.5, fillColor: '#fff', fillOpacity: 1 })
+      .bindTooltip(tip, { direction: 'top', offset: [0, -4] }).addTo(map.subwayLayer);
+  }
+}
+
+function showDetail(r) {
+  STATE.pinned = r.id;
+  const box = $('#mapDetail');
+  box.textContent = '';
+  box.append(renderRow(r));
 }
 
 function renderMap(hits) {
   if (!MAP) return;
-  MAP.dots.textContent = '';
+  const { L, m } = MAP;
+  m.invalidateSize();
+  drawSubway(MAP);
+  MAP.dots.clearLayers();
+  const color = { google: cssVar('--accent') || '#0d6a5f', roster: cssVar('--ink-3') || '#777' };
+  const edge = cssVar('--surface') || '#fff';
   let placed = 0;
-  for (const r of [...hits].reverse()) {
+  const pts = [];
+  for (const r of [...hits].reverse()) {   // best last, so it draws on top
     if (r.lat == null || r.lng == null) continue;
     placed += 1;
-    const [x, y] = MAP.project(r.lat, r.lng);
-    const dot = svgEl('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: 2.8, class: `dot ${r.source}`,
-                                  'data-id': r.id });
-    const t = svgEl('title');
-    t.textContent = `${r.name} — ${r.rating.toFixed(1)}★`;
-    dot.append(t);
-    MAP.dots.append(dot);
+    pts.push([r.lat, r.lng]);
+    L.circleMarker([r.lat, r.lng], { radius: 5, weight: 1, color: edge, fillColor: color[r.source] || color.roster, fillOpacity: 0.9 })
+      .bindTooltip(el('span', null, `${r.name} — ${r.rating.toFixed(1)}★`), { direction: 'top', offset: [0, -4] })
+      .on('click', () => showDetail(r))
+      .addTo(MAP.dots);
   }
   if (STATE.near) {
-    const [x, y] = MAP.project(STATE.near.lat, STATE.near.lng);
-    MAP.dots.append(svgEl('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: 5, class: 'here' }));
+    L.circleMarker([STATE.near.lat, STATE.near.lng], { radius: 7, weight: 2, color: edge, fillColor: cssVar('--crit') || '#c0392b', fillOpacity: 1, interactive: false })
+      .addTo(MAP.dots);
   }
   if (STATE.pinned && !hits.some((r) => r.id === STATE.pinned)) {
     STATE.pinned = null;
     $opt('#mapDetail').textContent = '';
   }
+  // Refit when the place asked about changes (an address, a linked restaurant), not on every filter tweak.
+  const fitKey = STATE.near ? `near ${STATE.near.lat},${STATE.near.lng},${STATE.radius}` : `place ${STATE.place || ''}`;
+  if (fitKey !== MAP.fitKey) {
+    MAP.fitKey = fitKey;
+    if (STATE.near) m.setView([STATE.near.lat, STATE.near.lng], 15);
+    else if (pts.length === 1) m.setView(pts[0], 16);
+    else if (STATE.place && pts.length) m.fitBounds(pts, { padding: [24, 24], maxZoom: 16 });
+    else m.fitBounds(NYC_BOUNDS);
+  }
   const off = hits.length - placed;
   $('#mapGaps').textContent = !hits.length ? '' : off
     ? `${placed.toLocaleString()} of the ${hits.length.toLocaleString()} shown are on the map; ${off} have no location.`
-    : `All ${placed.toLocaleString()} shown are on the map. Tap a dot for its details.`;
+    : `All ${placed.toLocaleString()} shown are on the map. Tap a dot for its details; zoom in for subway stations.`;
 }
 
 function setView(view) {
@@ -620,12 +665,17 @@ function setView(view) {
   if (MAP_LOADING) return;
   MAP_LOADING = true;
   $('#mapGaps').textContent = 'Loading the map…';
-  timedFetch(BOROUGHS_URL).then((geo) => {
-    MAP = buildMap(geo);
-    $('#mapWrap').append(MAP.svg);
+  const css = document.createElement('link');
+  css.rel = 'stylesheet'; css.href = LEAFLET + 'leaflet.css';
+  document.head.append(css);
+  // The subway is extra: without it the map still shows every restaurant.
+  const subway = timedFetch(SUBWAY_URL).catch(() => null);
+  Promise.all([loadScript(LEAFLET + 'leaflet.js'), subway]).then(([, sub]) => {
+    MAP = buildMap(sub);
+    $('#subwayChoice').value = MAP.choice;
     apply();
   }).catch((err) => {
-    $('#mapGaps').textContent = `Could not load the map outlines (${err.message}). The list view has everything.`;
+    $('#mapGaps').textContent = `Could not load the map (${err.message}). The list view has everything.`;
   }).finally(() => { MAP_LOADING = false; });
 }
 
@@ -687,14 +737,12 @@ function wire() {
   $('#scopeAll').addEventListener('click', () => { STATE.scope = 'all'; STATE.shown = PAGE; apply(); });
   $('#viewList').addEventListener('click', () => setView('list'));
   $('#viewMap').addEventListener('click', () => setView('map'));
-  $('#mapWrap').addEventListener('click', (e) => {
-    const hit = e.target.closest ? e.target.closest('.dot') : null;
-    const r = hit && STATE.byId.get(hit.getAttribute('data-id'));
-    if (!r) return;
-    STATE.pinned = r.id;
-    const box = $('#mapDetail');
-    box.textContent = '';
-    box.append(renderRow(r));
+  $('#subwayChoice').addEventListener('change', (e) => {
+    if (!MAP) return;
+    MAP.choice = e.target.value;
+    try { localStorage.setItem(SUBWAY_KEY, MAP.choice); } catch (err) { /* fine */ }
+    MAP.drawn = null;
+    drawSubway(MAP);
   });
   for (const id of ['#clearBtn', '#clearBtn2']) {
     $(id).addEventListener('click', () => {

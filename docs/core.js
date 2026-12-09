@@ -184,6 +184,25 @@
     throw new Error(`unknown scope ${scope}`);
   }
 
+  /* The map's subway layer for a choice: 'all', '123456' (the 1/2/3 and 4/5/6) or 'off'. Each station
+     keeps only the chosen routes, by display name, so the three S shuttles share one label. A missing
+     subway file (null) gives an empty layer: the map still works. Same rule as nyc-deals' app.js. */
+  const SUBWAY_CHOICES = { all: null, '123456': ['1', '2', '3', '4', '5', '6'], off: [] };
+  function subwayLayer(subway, choice) {
+    const only = SUBWAY_CHOICES[choice];
+    if (!subway || (only && only.length === 0)) return { lines: [], stations: [] };
+    const keep = (r) => !only || only.includes(r);
+    const name = (r) => (subway.routes[r] ? subway.routes[r].name : r);
+    const lines = subway.lines.filter((l) => keep(l.route))
+      .map((l) => Object.assign({}, l, { color: (subway.routes[l.route] || {}).color || '#808183' }));
+    const stations = [];
+    for (const s of subway.stations) {
+      const routes = s.routes.filter(keep);
+      if (routes.length) stations.push(Object.assign({}, s, { label: [...new Set(routes.map(name))].join(' ') }));
+    }
+    return { lines, stations };
+  }
+
   root.EATS = { fold, isHttpURL, isOpenAt, nycNow, weightedRating, distanceMi, priceLabel, deliveryLinks,
-                awardKind, parseAsk, clock, inScope };
+                awardKind, parseAsk, clock, inScope, subwayLayer, SUBWAY_CHOICES };
 })(typeof window !== 'undefined' ? window : globalThis);

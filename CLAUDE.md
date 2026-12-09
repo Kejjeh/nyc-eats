@@ -14,7 +14,7 @@ Read `HANDOFF.md` for what's next and `GLOSSARY.md` for the terms. Decisions: `d
 
 ```bash
 pip install -r requirements.txt                 # requests, pypdf, pytest, tzdata
-python -m pytest tests -q                       # ~1s. Expect: 198 passed (node tests skip without node)
+python -m pytest tests -q                       # ~1s. Expect: 202 passed (node tests skip without node)
 python -m nyceats spine                         # NETWORK, free: DOHMH + NTA names -> data/city/ (~15 s)
 python -m nyceats seed                          # local, free: nyc-restaurants roster -> data/seed/rw_roster.json
 python -m nyceats plan                          # offline: discovery plan vs this month's ledger
@@ -51,6 +51,7 @@ Set `PYTHONUTF8=1` on Windows when printing names (macrons, accents).
 | `docs/changes.html`, `changes.js`, `changes.css` | Openings and closings page, from `data/changes.json`; pure logic tested by `tests/test_changes_page.py` |
 | `docs/core.js` | The page's pure logic; tested under node by `tests/test_site_core.py` |
 | `docs/family.js` | Badges from the owner's other sites and `#place=<place_id>` links, from nyc-deals' `links.json` (its ADR 0003). Copied identically from nyc-deals; tested by `tests/test_family_js.py` |
+| `docs/vendor/leaflet-1.9.4/`, `docs/data/subway.json` | The map: Leaflet (vendored, loaded on first open) over CARTO tiles (CSP `img-src`), with the MTA subway. Both copied unchanged from nyc-deals; rebuild `subway.json` there (`scripts/build_subway.py`) and copy it |
 | `docs/styles.css`, `venues.css`, `data/boroughs.json` | Copied unchanged from nyc-restaurants; `eats.css` adds ours |
 
 ## Conventions and gotchas
@@ -72,11 +73,11 @@ Set `PYTHONUTF8=1` on Windows when printing names (macrons, accents).
   through `isHttpURL()`; facet counts via `matches(row, exceptKey)`.
 - nyc-restaurants and omakase are **read-only** from here (owner rule). Code is shared by copying.
 - **Do not read into context:** `docs/data/restaurants.json`, `data/places.json`, `data/city/dohmh.json`,
-  `data/seed/rw_roster.json`, `docs/data/boroughs.json`. Use `python -c` one-liners.
+  `data/seed/rw_roster.json`, `docs/data/boroughs.json`, `docs/data/subway.json`, `docs/vendor/`. Use `python -c` one-liners.
 
 ## Before you finish any task
 
-1. `python -m pytest tests -q` → `198 passed` (more if you added tests). CI runs the same on push and PR.
+1. `python -m pytest tests -q` → `202 passed` (more if you added tests). CI runs the same on push and PR.
 2. `python -m nyceats build` → exits 0; `restaurants` did not drop unless you meant it (9,588 on 2026-11-10,
    after the November fill searches); check `left_out` and `neighborhood_match` in the printed meta.
 3. `git diff --stat` → only files you meant to change. A changed page file has its `?v=` bumped.
