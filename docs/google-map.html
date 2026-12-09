@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The Google map, shown in an iframe so the page around it keeps its own strict policy.
+     Google Maps needs its script, tile, font and worker hosts and inline styles; this page
+     allows them and nothing else. Same file in nyc-deals and nyc-eats: keep the copies identical. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com; connect-src https://*.googleapis.com https://*.google.com https://*.gstatic.com data: blob:; worker-src blob:; frame-src https://*.google.com; base-uri 'none'; form-action 'none'">
+<!-- The key is locked to this site's address, so Google has to see it: send the origin, never the path. -->
+<meta name="referrer" content="strict-origin">
+<meta name="robots" content="noindex">
+<title>Google map</title>
+<style>
+  html, body { margin: 0; height: 100%; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #map { position: absolute; inset: 0; }
+  #note { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: #57524a; background: #f4f1ea; }
+  #note[hidden] { display: none; }
+  #note p { max-width: 34em; margin: 0; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="note" hidden><p id="note-text"></p></div>
+<script src="google-map.js?v=1"></script>
+</body>
+</html>

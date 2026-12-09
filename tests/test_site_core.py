@@ -7,6 +7,7 @@ open, and unknown hours must read as unknown rather than closed.
 import json
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -151,3 +152,22 @@ def test_subway_choice_keeps_only_the_lines_asked_for():
     assert [l["route"] for l in mine["lines"]] == ["1"] and [s["name"] for s in mine["stations"]] == ["96 St"]
     assert run(f"E.subwayLayer({sub}, 'off')") == {"lines": [], "stations": []}
     assert run("E.subwayLayer(null, 'all')") == {"lines": [], "stations": []}   # subway.json failed: map still works
+
+
+def test_both_maps_look_at_the_same_place():
+    """The free map and Google's are fitted from one rule, so side by side they show the same area."""
+    assert run("E.mapFit([], {lat: 40.7, lng: -74}, null)") == {"center": [40.7, -74], "zoom": 15}
+    assert run("E.mapFit([[40.7, -74]], null, null)") == {"center": [40.7, -74], "zoom": 16}
+    assert run("E.mapFit([[40.8, -73.9], [40.7, -74]], null, 'pid')") == {"bounds": [[40.7, -74], [40.8, -73.9]]}
+    assert run("E.mapFit([[40.8, -73.9], [40.7, -74]], null, null)") == {"bounds": [[40.57, -74.03], [40.92, -73.73]]}
+
+
+def test_the_free_map_uses_tiles_that_need_no_key():
+    """CARTO's free tiles began showing "API KEY REQUIRED" in 2026 and the map looked broken (2026-12-09).
+    The free map uses OpenStreetMap's tiles; Google's map is its own page, in an iframe."""
+    docs = Path(__file__).resolve().parent.parent / "docs"
+    page = (docs / "index.html").read_text(encoding="utf-8")
+    app = (docs / "app.js").read_text(encoding="utf-8")
+    assert "cartocdn" not in page + app
+    assert "https://tile.openstreetmap.org;" in page and "frame-src 'self';" in page
+    assert "https://tile.openstreetmap.org/{z}/{x}/{y}.png" in app

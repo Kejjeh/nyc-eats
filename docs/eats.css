@@ -46,8 +46,16 @@
 .family { margin: .35rem 0 0; font-size: .85rem; color: var(--ink-3); }
 .family a { color: var(--accent); }
 
-/* Map: Leaflet over CARTO tiles, with the MTA subway (replaces the SVG shoreline map) */
+/* Map: Leaflet over OpenStreetMap tiles, with the MTA subway (replaces the SVG shoreline map); Google's in an iframe */
 .mapTiles { height: min(72vh, 640px); min-height: 380px; border: 1px solid var(--rule); border-radius: 10px;
   background: var(--surface-2); }
-.mapTools { display: flex; gap: .5rem; align-items: center; justify-content: flex-end; margin: 0 0 .5rem; font-size: .9rem; color: var(--ink-2); }
+.mapTools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: flex-end; margin: 0 0 .5rem; font-size: .9rem; color: var(--ink-2); }
+.maps { display: grid; gap: .6rem; }
+.maps.both { grid-template-columns: 1fr 1fr; }
+@media (max-width: 760px) { .maps.both { grid-template-columns: 1fr; } .maps.both > .mapTiles { height: 52vh; min-height: 300px; } }
+iframe.mapTiles { display: block; width: 100%; box-sizing: border-box; }
+.mapTiles[hidden] { display: none; }
+/* OpenStreetMap has no dark style: darken its tiles, leaving the dots and lines as they are. */
+:root[data-theme="dark"] #mapWrap .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #mapWrap .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); } }
 .mapTools select { font: inherit; padding: 3px 6px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink); }

@@ -9,7 +9,7 @@
 'use strict';
 
 const { fold, isHttpURL, isOpenAt, nycNow, weightedRating, distanceMi, priceLabel, deliveryLinks,
-        awardKind, parseAsk, inScope, subwayLayer, SUBWAY_CHOICES } = window.EATS;
+        awardKind, parseAsk, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS } = window.EATS;
 
 const DATA_URL = 'data/restaurants.json';
 const SUBWAY_URL = 'data/subway.json';   // copied from nyc-deals (scripts/build_subway.py, MTA GTFS)
@@ -549,12 +549,16 @@ async function geocode(text) {
   }
 }
 
-/* ---------- map (Leaflet + CARTO tiles + MTA subway; loaded on first open) -- */
+/* ---------- map (Leaflet + OpenStreetMap tiles + MTA subway, or Google's in an iframe; loaded on first open) -- */
 
-const NYC_BOUNDS = [[40.57, -74.03], [40.92, -73.73]];   // the four boroughs this guide covers
 const SUBWAY_KEY = 'nyc-eats.subway';
+const ENGINE_KEY = 'nyc-eats.map';
 let MAP = null;
 let MAP_LOADING = false;
+let ENGINE = 'free';
+try { if (MAP_ENGINES.includes(localStorage.getItem(ENGINE_KEY))) ENGINE = localStorage.getItem(ENGINE_KEY); } catch (e) { /* defaults */ }
+const shows = (engine) => ENGINE === engine || ENGINE === 'both';
+const GMAP = { started: false, ready: false, last: null, rows: [] };
 
 function loadScript(src) {
   return new Promise((ok, fail) => {
@@ -575,9 +579,12 @@ function buildMap(subway) {
   const L = window.L;
   const m = L.map('mapWrap', { preferCanvas: true }).fitBounds(NYC_BOUNDS);
   m.createPane('subway').style.zIndex = 350;   // under the restaurants (overlayPane is 400)
-  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${isDark() ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, {
-    subdomains: 'abc', maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a> · Subway: MTA',
+  // OpenStreetMap's own tiles: free, no key, for light use with the attribution shown (CARTO's began
+  // asking for a key in 2026). Their policy wants the site's address as Referer, and this page sends
+  // none by default (meta referrer), so the tiles ask for the origin only.
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Subway: MTA',
   }).addTo(m);
   let choice = 'all';
   try { const saved = localStorage.getItem(SUBWAY_KEY); if (saved in SUBWAY_CHOICES) choice = saved; } catch (e) { /* defaults */ }
@@ -613,9 +620,41 @@ function showDetail(r) {
   box.append(renderRow(r));
 }
 
+/* Google's map: google-map.html in an iframe (same file as nyc-deals'). It says when it is ready and
+   which dot was clicked; this page sends it what to draw. */
+function startGoogle() {
+  if (GMAP.started) return;
+  GMAP.started = true;
+  addEventListener('message', (e) => {
+    if (e.origin !== location.origin || e.source !== $('#gmap').contentWindow || !e.data) return;
+    const msg = e.data;
+    if (msg.type === 'gmap:ready') { GMAP.ready = true; if (GMAP.last) $('#gmap').contentWindow.postMessage(GMAP.last, location.origin); }
+    if (msg.type === 'gmap:status') $('#mapGaps').textContent = msg.text;
+    if (msg.type === 'gmap:click' && GMAP.rows[msg.id]) showDetail(GMAP.rows[msg.id]);
+  });
+  $('#gmap').src = 'google-map.html?v=1';
+}
+
+function drawGoogle(placed, fit, color) {
+  startGoogle();
+  const { lines, stations } = subwayLayer(MAP.subway, MAP.choice);
+  GMAP.rows = placed;
+  GMAP.last = {
+    type: 'gmap:show', subwayKey: MAP.choice, lines, stations, fit,
+    me: STATE.near ? { lat: STATE.near.lat, lng: STATE.near.lng, color: cssVar('--crit') || '#c0392b' } : null,
+    dots: placed.map((r, id) => ({ id, lat: r.lat, lng: r.lng, title: `${r.name} — ${r.rating.toFixed(1)}★`,
+                                   color: color[r.source] || color.roster, size: 5 })),
+  };
+  if (GMAP.ready) $('#gmap').contentWindow.postMessage(GMAP.last, location.origin);
+}
+
 function renderMap(hits) {
   if (!MAP) return;
   const { L, m } = MAP;
+  $('#mapWrap').hidden = !shows('free');
+  $('#gmap').hidden = !shows('google');
+  $('#maps').classList.toggle('both', ENGINE === 'both');
+  for (const b of document.querySelectorAll('[data-engine]')) b.setAttribute('aria-pressed', String(b.dataset.engine === ENGINE));
   m.invalidateSize();
   drawSubway(MAP);
   MAP.dots.clearLayers();
@@ -623,16 +662,19 @@ function renderMap(hits) {
   const edge = cssVar('--surface') || '#fff';
   let placed = 0;
   const pts = [];
+  const located = [];
   for (const r of [...hits].reverse()) {   // best last, so it draws on top
     if (r.lat == null || r.lng == null) continue;
     placed += 1;
     pts.push([r.lat, r.lng]);
+    located.push(r);
+    if (!shows('free')) continue;
     L.circleMarker([r.lat, r.lng], { radius: 5, weight: 1, color: edge, fillColor: color[r.source] || color.roster, fillOpacity: 0.9 })
       .bindTooltip(el('span', null, `${r.name} — ${r.rating.toFixed(1)}★`), { direction: 'top', offset: [0, -4] })
       .on('click', () => showDetail(r))
       .addTo(MAP.dots);
   }
-  if (STATE.near) {
+  if (STATE.near && shows('free')) {
     L.circleMarker([STATE.near.lat, STATE.near.lng], { radius: 7, weight: 2, color: edge, fillColor: cssVar('--crit') || '#c0392b', fillOpacity: 1, interactive: false })
       .addTo(MAP.dots);
   }
@@ -642,12 +684,12 @@ function renderMap(hits) {
   }
   // Refit when the place asked about changes (an address, a linked restaurant), not on every filter tweak.
   const fitKey = STATE.near ? `near ${STATE.near.lat},${STATE.near.lng},${STATE.radius}` : `place ${STATE.place || ''}`;
-  if (fitKey !== MAP.fitKey) {
+  const fit = Object.assign({ key: fitKey }, mapFit(pts, STATE.near, STATE.place));
+  if (shows('google')) drawGoogle(located, fit, color);
+  if (shows('free') && fitKey !== MAP.fitKey) {
     MAP.fitKey = fitKey;
-    if (STATE.near) m.setView([STATE.near.lat, STATE.near.lng], 15);
-    else if (pts.length === 1) m.setView(pts[0], 16);
-    else if (STATE.place && pts.length) m.fitBounds(pts, { padding: [24, 24], maxZoom: 16 });
-    else m.fitBounds(NYC_BOUNDS);
+    if (fit.center) m.setView(fit.center, fit.zoom);
+    else m.fitBounds(fit.bounds, STATE.place ? { padding: [24, 24], maxZoom: 16 } : {});
   }
   const off = hits.length - placed;
   $('#mapGaps').textContent = !hits.length ? '' : off
@@ -743,7 +785,16 @@ function wire() {
     try { localStorage.setItem(SUBWAY_KEY, MAP.choice); } catch (err) { /* fine */ }
     MAP.drawn = null;
     drawSubway(MAP);
+    if (GMAP.started) apply();
   });
+  for (const b of document.querySelectorAll('[data-engine]')) {
+    b.addEventListener('click', () => {
+      ENGINE = b.dataset.engine;
+      try { localStorage.setItem(ENGINE_KEY, ENGINE); } catch (err) { /* fine */ }
+      if (MAP) MAP.fitKey = null;   // a map shown again looks at the current selection
+      apply();
+    });
+  }
   for (const id of ['#clearBtn', '#clearBtn2']) {
     $(id).addEventListener('click', () => {
       STATE.filters.clear();

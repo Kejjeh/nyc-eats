@@ -4,13 +4,15 @@
 <meta charset="utf-8">
 <!-- Before every link and script, or they are fetched before the policy exists.
      Outside origins: NYC GeoSearch (free, the city's own geocoder) for "near an
-     address", and CARTO's free basemap tiles (a/b/c) for the map. Leaflet is
-     vendored in docs/vendor/. No CDN, no analytics. -->
+     address", and OpenStreetMap's tiles for the free map (CARTO's began asking for a key
+     in 2026). Leaflet is vendored in docs/vendor/. Google's map runs in google-map.html, an
+     iframe with a policy of its own, so this page allows only frames from itself. No CDN, no analytics. -->
 <meta http-equiv="Content-Security-Policy" content="
   default-src 'none';
   script-src 'self';
   style-src 'self';
-  img-src 'self' data: https://a.basemaps.cartocdn.com https://b.basemaps.cartocdn.com https://c.basemaps.cartocdn.com;
+  img-src 'self' data: https://tile.openstreetmap.org;
+  frame-src 'self';
   manifest-src 'self';
   connect-src 'self' https://geosearch.planninglabs.nyc;
   base-uri 'none';
@@ -24,7 +26,7 @@
 <meta name="theme-color" content="#151d1c" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="styles.css?v=1">
 <link rel="stylesheet" href="venues.css?v=1">
-<link rel="stylesheet" href="eats.css?v=5">
+<link rel="stylesheet" href="eats.css?v=6">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230d6a5f'/%3E%3Ctext x='8' y='12' font-family='monospace' font-size='10' font-weight='bold' fill='%23fff' text-anchor='middle'%3E%E2%98%85%3C/text%3E%3C/svg%3E">
 <!-- Home-screen app: the manifest, plus the icon iOS uses for Add to Home Screen. -->
 <link rel="manifest" href="app.webmanifest">
@@ -129,8 +131,16 @@
     <div class="mapTools">
       <label for="subwayChoice">Subway</label>
       <select id="subwayChoice"><option value="all">All lines</option><option value="123456">1 2 3 and 4 5 6</option><option value="off">Hide</option></select>
+      <div class="viewToggle" role="group" aria-label="Map to show">
+        <button type="button" class="btn" data-engine="free" aria-pressed="true">Free map</button>
+        <button type="button" class="btn" data-engine="google" aria-pressed="false">Google</button>
+        <button type="button" class="btn" data-engine="both" aria-pressed="false">Side by side</button>
+      </div>
     </div>
-    <div id="mapWrap" class="mapWrap mapTiles"></div>
+    <div class="maps" id="maps">
+      <div id="mapWrap" class="mapWrap mapTiles"></div>
+      <iframe id="gmap" class="mapTiles" title="Google map" allow="geolocation; fullscreen" hidden></iframe>
+    </div>
     <p id="mapGaps" class="mapGaps"></p>
     <div id="mapDetail" class="venueRows"></div>
   </section>
@@ -162,6 +172,6 @@
 
 <script src="core.js?v=4"></script>
 <script src="family.js?v=3"></script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

@@ -203,6 +203,22 @@
     return { lines, stations };
   }
 
+  /* Where both maps (the free one and Google's) look: an address asked about, up close; one restaurant,
+     closer; a linked restaurant's points, boxed; otherwise the four boroughs. pts are [lat, lng]. */
+  const NYC_BOUNDS = [[40.57, -74.03], [40.92, -73.73]];
+  function mapFit(pts, near, place) {
+    if (near) return { center: [near.lat, near.lng], zoom: 15 };
+    if (pts.length === 1) return { center: pts[0], zoom: 16 };
+    if (place && pts.length) {
+      const lats = pts.map((p) => p[0]), lngs = pts.map((p) => p[1]);
+      return { bounds: [[Math.min(...lats), Math.min(...lngs)], [Math.max(...lats), Math.max(...lngs)]] };
+    }
+    return { bounds: NYC_BOUNDS };
+  }
+
+  /* Which map to show: the free one (OpenStreetMap tiles), Google's, or both side by side. */
+  const MAP_ENGINES = ['free', 'google', 'both'];
+
   root.EATS = { fold, isHttpURL, isOpenAt, nycNow, weightedRating, distanceMi, priceLabel, deliveryLinks,
-                awardKind, parseAsk, clock, inScope, subwayLayer, SUBWAY_CHOICES };
+                awardKind, parseAsk, clock, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS };
 })(typeof window !== 'undefined' ? window : globalThis);
