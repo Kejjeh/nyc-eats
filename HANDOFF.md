@@ -24,6 +24,13 @@ left to run). Expected Google charge: $0.00.
 | #8 | Monthly refresh: stale items, scoped crawl, `monthly --live` |
 | #9 | Split full nearby cells, health grades, block neighborhoods, smaller payload |
 
+
+### Free map tiles and the Google map (2026-12-09)
+
+CARTO's free tiles began stamping "API KEY REQUIRED" on every tile in 2026, so the map looked broken. The free map now uses OpenStreetMap's own tiles (`tile.openstreetmap.org`: no key, light use with the attribution shown; the tile request sends the site's origin as Referer, as their policy asks; dark mode darkens the tiles with a CSS filter).
+
+The map also has a Free map / Google / Side by side switch while the owner compares the two. Google's map runs in `docs/google-map.html` + `docs/google-map.js`, an iframe with its own Content-Security-Policy, so this page's policy only adds `frame-src 'self'`. The page sends it the dots, subway and fit with postMessage; a click comes back and shows the restaurant below the map. Those two files are the same in nyc-deals and nyc-eats: keep them identical. Until `KEY` in `google-map.js` is set, the Google side says it has no key. The key must be a browser key restricted to the Maps JavaScript API and the websites `https://kejjeh.github.io/*`, never the Places key. Dynamic Maps loads are free up to 10,000 a month per Google's pricing page, then billed; they happen in visitors' browsers, so the shared ledger can't count them: a daily quota on the key's map loads in the Cloud console is the guard.
+
 ## Next
 
 1. **Monthly refresh, 1st of each month, 9 AM.** This is a scheduled task on the owner's PC: "NYC Eats
