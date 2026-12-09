@@ -33,8 +33,13 @@ jobs:
       - name: Page scripts parse
         run: node --check docs/core.js && node --check docs/app.js
       # The repo is public and the key would bill the owner's Google project.
+      # One exception, the owner's ruling of 2026-12-09: docs/google-map.js carries the Google map's
+      # browser key, which every visitor's browser reads anyway; Google locks it to
+      # https://kejjeh.github.io/* and the Maps JavaScript API. Only its KEY line may hold a key,
+      # and no other file may (the Places key stays out of the repo).
       - name: Guard — no key or local config is tracked
         run: |
           if git ls-files | grep -qx 'config.py'; then echo "::error::config.py is tracked"; exit 1; fi
-          if git grep -nI 'AIza[0-9A-Za-z_-]\{35\}' -- . ; then echo "::error::a Google API key is in the tree"; exit 1; fi
-          echo "OK — no key tracked."
+          if git grep -nI 'AIza[0-9A-Za-z_-]\{35\}' -- . ':!docs/google-map.js' ; then echo "::error::a Google API key is in the tree"; exit 1; fi
+          if grep 'AIza[0-9A-Za-z_-]\{35\}' docs/google-map.js | grep -qv '^  const KEY = "AIza[0-9A-Za-z_-]\{35\}";$'; then echo "::error::docs/google-map.js holds a key outside its KEY line"; exit 1; fi
+          echo "OK — no key tracked but the map's browser key."
