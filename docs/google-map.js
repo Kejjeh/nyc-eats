@@ -8,7 +8,7 @@
 // It is not the Places key, which stays out of the repos.
 (() => {
   "use strict";
-  const KEY = "";
+  const KEY = "AIzaSyCW67AGhe2ZlZgObKtzUVfbq6tg_y_wVns";
   const NYC = { south: 40.57, west: -74.03, north: 40.92, east: -73.73 };
   const STATIONS_FROM_ZOOM = 13;
 
