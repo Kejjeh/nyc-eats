@@ -50,7 +50,15 @@
 .mapTiles { height: min(72vh, 640px); min-height: 380px; border: 1px solid var(--rule); border-radius: 10px;
   background: var(--surface-2); }
 .mapTools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: flex-end; margin: 0 0 .5rem; font-size: .9rem; color: var(--ink-2); }
-.maps { display: grid; gap: .6rem; }
+.maps { display: grid; gap: .6rem; position: relative; }
+/* A clicked dot's listing card, over the bottom left of the map(s). */
+.mapCard { position: absolute; left: 12px; bottom: 12px; z-index: 1000; width: min(440px, calc(100% - 24px));
+  max-height: 70%; overflow: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
+.mapCard[hidden] { display: none; }
+.mapCardClose { position: sticky; top: 0; float: right; margin: 4px 6px 0 0; z-index: 1; font: inherit; font-size: 1.3rem; line-height: 1;
+  padding: 2px 8px; border: 0; border-radius: 6px; background: var(--surface); color: var(--ink-2); cursor: pointer; }
+.mapCard .venueRows, .mapCard #mapDetail { margin: 0; }
 .maps.both { grid-template-columns: 1fr 1fr; }
 @media (max-width: 760px) { .maps.both { grid-template-columns: 1fr; } .maps.both > .mapTiles { height: 52vh; min-height: 300px; } }
 iframe.mapTiles { display: block; width: 100%; box-sizing: border-box; }

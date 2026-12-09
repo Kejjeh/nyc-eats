@@ -16,11 +16,16 @@
   #note { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: #57524a; background: #f4f1ea; }
   #note[hidden] { display: none; }
   #note p { max-width: 34em; margin: 0; }
+  #tip { position: fixed; z-index: 10; pointer-events: none; transform: translate(-50%, calc(-100% - 10px));
+    padding: 4px 8px; border-radius: 4px; background: #fff; color: #1d1b17; font-size: 12px; white-space: nowrap;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+  #tip[hidden] { display: none; }
 </style>
 </head>
 <body>
 <div id="map"></div>
 <div id="note" hidden><p id="note-text"></p></div>
-<script src="google-map.js?v=2"></script>
+<div id="tip" hidden></div>
+<script src="google-map.js?v=3"></script>
 </body>
 </html>
