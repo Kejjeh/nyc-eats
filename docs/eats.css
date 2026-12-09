@@ -45,3 +45,9 @@
 /* Badges from the owner's other sites (family.js): Omakase rank, award, Deal. */
 .family { margin: .35rem 0 0; font-size: .85rem; color: var(--ink-3); }
 .family a { color: var(--accent); }
+
+/* Map: Leaflet over CARTO tiles, with the MTA subway (replaces the SVG shoreline map) */
+.mapTiles { height: min(72vh, 640px); min-height: 380px; border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--surface-2); }
+.mapTools { display: flex; gap: .5rem; align-items: center; justify-content: flex-end; margin: 0 0 .5rem; font-size: .9rem; color: var(--ink-2); }
+.mapTools select { font: inherit; padding: 3px 6px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink); }

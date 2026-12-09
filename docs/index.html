@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <!-- Before every link and script, or they are fetched before the policy exists.
-     The one outside origin is NYC GeoSearch (free, the city's own geocoder), for
-     "near an address". No map tiles, no CDN, no analytics. -->
+     Outside origins: NYC GeoSearch (free, the city's own geocoder) for "near an
+     address", and CARTO's free basemap tiles (a/b/c) for the map. Leaflet is
+     vendored in docs/vendor/. No CDN, no analytics. -->
 <meta http-equiv="Content-Security-Policy" content="
   default-src 'none';
   script-src 'self';
   style-src 'self';
-  img-src 'self' data:;
+  img-src 'self' data: https://a.basemaps.cartocdn.com https://b.basemaps.cartocdn.com https://c.basemaps.cartocdn.com;
   manifest-src 'self';
   connect-src 'self' https://geosearch.planninglabs.nyc;
   base-uri 'none';
@@ -23,7 +24,7 @@
 <meta name="theme-color" content="#151d1c" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="styles.css?v=1">
 <link rel="stylesheet" href="venues.css?v=1">
-<link rel="stylesheet" href="eats.css?v=4">
+<link rel="stylesheet" href="eats.css?v=5">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230d6a5f'/%3E%3Ctext x='8' y='12' font-family='monospace' font-size='10' font-weight='bold' fill='%23fff' text-anchor='middle'%3E%E2%98%85%3C/text%3E%3C/svg%3E">
 <!-- Home-screen app: the manifest, plus the icon iOS uses for Add to Home Screen. -->
 <link rel="manifest" href="app.webmanifest">
@@ -125,7 +126,11 @@
 <main class="wrap results">
   <div class="banner quiet" id="coverage" hidden></div>
   <section id="mapView" hidden aria-label="Map of the current selection">
-    <div id="mapWrap" class="mapWrap"></div>
+    <div class="mapTools">
+      <label for="subwayChoice">Subway</label>
+      <select id="subwayChoice"><option value="all">All lines</option><option value="123456">1 2 3 and 4 5 6</option><option value="off">Hide</option></select>
+    </div>
+    <div id="mapWrap" class="mapWrap mapTiles"></div>
     <p id="mapGaps" class="mapGaps"></p>
     <div id="mapDetail" class="venueRows"></div>
   </section>
@@ -155,8 +160,8 @@
   </div>
 </footer>
 
-<script src="core.js?v=3"></script>
+<script src="core.js?v=4"></script>
 <script src="family.js?v=3"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
