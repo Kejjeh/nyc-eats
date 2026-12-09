@@ -578,6 +578,9 @@ function cssVar(name) { return getComputedStyle(document.documentElement).getPro
 function buildMap(subway) {
   const L = window.L;
   const m = L.map('mapWrap', { preferCanvas: true }).fitBounds(NYC_BOUNDS);
+  // Leaflet's default credit carries a flag drawn as an SVG, which this page's old map styles (.mapWrap svg,
+  // venues.css) blew up to fill the map. The credit stays; the flag goes.
+  m.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
   m.createPane('subway').style.zIndex = 350;   // under the restaurants (overlayPane is 400)
   // OpenStreetMap's own tiles: free, no key, for light use with the attribution shown (CARTO's began
   // asking for a key in 2026). Their policy wants the site's address as Referer, and this page sends
@@ -613,11 +616,20 @@ function drawSubway(map) {
   }
 }
 
+/* A clicked dot opens its listing card over the map (either map). */
 function showDetail(r) {
   STATE.pinned = r.id;
   const box = $('#mapDetail');
   box.textContent = '';
   box.append(renderRow(r));
+  $('#mapCard').hidden = false;
+  $('#mapCard').scrollTop = 0;
+}
+
+function hideDetail() {
+  STATE.pinned = null;
+  $('#mapDetail').textContent = '';
+  $('#mapCard').hidden = true;
 }
 
 /* Google's map: google-map.html in an iframe (same file as nyc-deals'). It says when it is ready and
@@ -632,7 +644,7 @@ function startGoogle() {
     if (msg.type === 'gmap:status') $('#mapGaps').textContent = msg.text;
     if (msg.type === 'gmap:click' && GMAP.rows[msg.id]) showDetail(GMAP.rows[msg.id]);
   });
-  $('#gmap').src = 'google-map.html?v=1';
+  $('#gmap').src = 'google-map.html?v=3';
 }
 
 function drawGoogle(placed, fit, color) {
@@ -679,8 +691,7 @@ function renderMap(hits) {
       .addTo(MAP.dots);
   }
   if (STATE.pinned && !hits.some((r) => r.id === STATE.pinned)) {
-    STATE.pinned = null;
-    $opt('#mapDetail').textContent = '';
+    hideDetail();
   }
   // Refit when the place asked about changes (an address, a linked restaurant), not on every filter tweak.
   const fitKey = STATE.near ? `near ${STATE.near.lat},${STATE.near.lng},${STATE.radius}` : `place ${STATE.place || ''}`;
@@ -779,6 +790,8 @@ function wire() {
   $('#scopeAll').addEventListener('click', () => { STATE.scope = 'all'; STATE.shown = PAGE; apply(); });
   $('#viewList').addEventListener('click', () => setView('list'));
   $('#viewMap').addEventListener('click', () => setView('map'));
+  $('#mapCardClose').addEventListener('click', hideDetail);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#mapCard').hidden) hideDetail(); });
   $('#subwayChoice').addEventListener('change', (e) => {
     if (!MAP) return;
     MAP.choice = e.target.value;

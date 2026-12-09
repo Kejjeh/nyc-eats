@@ -15,6 +15,7 @@
   const box = document.getElementById("map");
   const note = document.getElementById("note");
   const tell = (msg) => parent.postMessage(msg, location.origin);
+  const tip = document.getElementById("tip");
   const say = (text) => { document.getElementById("note-text").textContent = text; note.hidden = !text; };
 
   let G = null, map = null, want = null, fitKey = null, subwayKey = null, closeKey = null, me = null, located = null;
@@ -49,10 +50,11 @@
     G = google.maps;
     map = new G.Map(box, {
       center: { lat: 40.75, lng: -73.94 }, zoom: 11, clickableIcons: false,
-      mapTypeControl: false, streetViewControl: false, fullscreenControl: true, gestureHandling: "cooperative",
+      mapTypeControl: false, streetViewControl: false, fullscreenControl: true, gestureHandling: "greedy",   // the wheel zooms, as on the free map
     });
     map.fitBounds(NYC, 0);
     map.addListener("zoom_changed", drawStations);
+    map.addListener("dragstart", () => { tip.hidden = true; });
     tell({ type: "gmap:ready" });
     if (want) draw();
   }
@@ -61,13 +63,27 @@
     return { path: G.SymbolPath.CIRCLE, scale, fillColor: color, fillOpacity: 0.95, strokeColor: edge, strokeWeight: 1.5 };
   }
 
+  // A label on hover, like the free map's (Google's own marker title waits a second and looks like a browser tip).
+  function hover(marker, text) {
+    marker.addListener("mouseover", (e) => {
+      const at = e.domEvent;
+      if (!at || at.clientX == null) return;
+      tip.textContent = text;
+      tip.style.left = `${at.clientX}px`;
+      tip.style.top = `${at.clientY}px`;
+      tip.hidden = false;
+    });
+    marker.addListener("mouseout", () => { tip.hidden = true; });
+  }
+
   function draw() {
     const w = want;
     for (const d of dots) d.setMap(null);
     dots = w.dots.map((d, i) => {
-      const m = new G.Marker({ map, position: { lat: d.lat, lng: d.lng }, title: d.title, zIndex: 10 + i,
+      const m = new G.Marker({ map, position: { lat: d.lat, lng: d.lng }, zIndex: 10 + i, cursor: "pointer",
         icon: circle(d.color, d.size || 6, "#ffffff") });
-      m.addListener("click", () => tell({ type: "gmap:click", id: d.id }));
+      hover(m, d.title);
+      m.addListener("click", () => { tip.hidden = true; tell({ type: "gmap:click", id: d.id }); });
       return m;
     });
     if (me) me.setMap(null);
@@ -98,8 +114,12 @@
     if (closeKey === close) return;
     closeKey = close;
     for (const s of stations) s.setMap(null);
-    stations = close ? want.stations.map((s) => new G.Marker({ map, position: { lat: s.lat, lng: s.lng }, zIndex: 2,
-      title: `${s.name} · ${s.label}`, clickable: false, icon: circle("#ffffff", 3.5, "#1d1b17") })) : [];
+    stations = close ? want.stations.map((s) => {
+      const m = new G.Marker({ map, position: { lat: s.lat, lng: s.lng }, zIndex: 2, cursor: "default",
+        icon: circle("#ffffff", 3.5, "#1d1b17") });
+      hover(m, `${s.name} · ${s.label}`);
+      return m;
+    }) : [];
   }
 
   function locate() {
