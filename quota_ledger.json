@@ -11,10 +11,10 @@
    "text_search_essentials_ids": 10
   },
   "2026-12": {
-   "text_search_enterprise_atmosphere": 12,
-   "text_search_pro": 4
+   "text_search_enterprise_atmosphere": 13,
+   "text_search_pro": 6
   }
  },
  "notes": "Published copy of the shared Google ledger (~/.nyceats/quota_ledger.json on the owner's PC). For reading only; the cap is enforced from the local file.",
- "published_at": "2026-12-08T04:07:47Z"
+ "published_at": "2026-12-10T19:00:02Z"
 }
