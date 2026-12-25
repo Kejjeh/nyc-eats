@@ -8,12 +8,13 @@ Many restaurants publish the menu only as a PDF, so a site read without its PDFs
 can look silent when it is not (issue #4 item 5). Results go to `data/menus.json`,
 one record per place_id:
 
-  status    ok | robots | http <code> | error <kind> | no text
+  status    ok | robots | robots refused | http <code> | error <kind> | no text
   pages     the URLs read
   evidence  theme -> the sentence that mentions it ("Our 10-course tasting menu ...")
   prices    dollar amounts printed next to that sentence, e.g. ["$185"]
   checked   date read (YYYY-MM-DD)
   reader    READER when read; an older (or missing) number was read by a crawl that skipped PDFs
+  retry     {status, checked} of a later try that failed while this reading was kept (keep_reading)
   pdf_timeouts  menu PDFs that took over PDF_SECONDS to read (only when there were any)
 
 Every status is counted and printed. A site that could not be read is "not checked",
@@ -52,6 +53,7 @@ MAX_PDF_PAGES = 12
 PDF_SECONDS = 30
 WORKERS = 8
 STALE_DAYS = 30
+KEEP_DAYS = 180
 # 2: PDF menus are read. `menus --upgrade` re-reads every site an older reader read.
 READER = 2
 
@@ -286,7 +288,7 @@ class _Fetcher:
             r = self.s.get(f"{u.scheme}://{u.netloc}/robots.txt", timeout=TIMEOUT)
             # No robots.txt (404) means everything is allowed; 401/403 means nothing is.
             if r.status_code in (401, 403):
-                rp.disallow_all = True
+                rp.disallow_all = rp.refused = True
             elif r.ok:
                 rp.parse(r.text.splitlines())
             else:
@@ -367,7 +369,8 @@ def check_site(website: str, fetcher: _Fetcher) -> dict:
            "reader": READER}
     rp = fetcher.robots(website)
     if not rp.can_fetch(USER_AGENT, website):
-        rec["status"] = "robots"
+        # Refusing to show robots.txt is obeyed like a "no", but it may be this machine they refuse.
+        rec["status"] = "robots refused" if getattr(rp, "refused", False) else "robots"
         return rec
     text, links, status = _read(fetcher, website)
     if text is None:
@@ -435,10 +438,26 @@ def due(places: dict, menus: dict, today: str, everything: bool = False,
         if everything or not old or old.get("site") != site or (upgrade and old.get("reader", 1) < READER):
             out.append((pid, site))
             continue
-        age = (t - date.fromisoformat(old["checked"])).days
+        age = (t - date.fromisoformat((old.get("retry") or old)["checked"])).days
         if age >= STALE_DAYS:
             out.append((pid, site))
     return out
+
+
+def keep_reading(old: dict | None, new: dict) -> dict:
+    """A site that could be read last time and not now keeps its last reading, for KEEP_DAYS.
+
+    GitHub's machines are turned away by sites the owner's PC could read. Without this a refusal
+    would erase what the restaurant's own page said and take its categories with it. The reading
+    keeps its own date, `retry` says when and how the last try failed, and a reading older than
+    KEEP_DAYS gives way. A site that says "robots" has asked not to be read, so it is not kept.
+    """
+    from datetime import date
+    if not old or old.get("status") != "ok" or new["status"] in ("ok", "robots") or old.get("site") != new.get("site"):
+        return new
+    if (date.fromisoformat(new["checked"]) - date.fromisoformat(old["checked"])).days > KEEP_DAYS:
+        return new
+    return {**old, "retry": {"status": new["status"], "checked": new["checked"]}}
 
 
 def crawl(limit: int | None = None, everything: bool = False, fetcher: _Fetcher | None = None,
@@ -452,7 +471,7 @@ def crawl(limit: int | None = None, everything: bool = False, fetcher: _Fetcher 
     statuses: Counter = Counter()
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for (pid, _), rec in zip(todo, pool.map(lambda t: check_site(t[1], fetcher), todo)):
-            menus[pid] = rec
+            menus[pid] = keep_reading(menus.get(pid), rec)
             statuses[rec["status"].split(" ")[0] if rec["status"].startswith("error") else rec["status"]] += 1
     # Places that left places.json leave the menu file too.
     menus = {pid: m for pid, m in menus.items() if pid in places}
