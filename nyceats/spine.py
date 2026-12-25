@@ -198,7 +198,9 @@ class SpineIndex:
         self.by_phone: dict[str, list[dict]] = defaultdict(list)
         self.by_zip: dict[str, list[dict]] = defaultdict(list)
         self.by_tile: dict[tuple, list[dict]] = defaultdict(list)
-        for s in spine:
+        # Newest first: a new owner or a renewal gets a new permit, and the old one stays in the data for
+        # up to WINDOW_DAYS. Where match() ranks two permits equally, the one inspected last is the current one.
+        for s in sorted(spine, key=lambda r: r.get("last_inspected") or "", reverse=True):
             if s["lat"] and s["lng"] and s["nta"]:
                 self.by_tile[(int(s["lat"] / self.TILE), int(s["lng"] / self.TILE))].append(s)
             if s["phone"]:
@@ -213,9 +215,11 @@ class SpineIndex:
         digits = phone_digits(phone)
         # A shared phone is strong evidence, but a hotel or food hall switchboard serves several rooms,
         # so the name still has to be close, or the building has to agree.
-        # Branches of one group can share a phone line, so the record in this ZIP/building goes first.
+        # Branches of one group can share a phone line, so the record in this ZIP/building goes first, then
+        # the closest name (a food hall's stalls share the building too), then the current permit.
         same_phone = sorted(self.by_phone.get(digits or "", []),
-                            key=lambda s: (s["zip"] != zip_code, s["building"].replace("-", "") != bldg))
+                            key=lambda s: (s["zip"] != zip_code, s["building"].replace("-", "") != bldg,
+                                           -name_similarity(name, s["name"])))
         for s in same_phone:
             if name_similarity(name, s["name"]) >= 0.5 or (bldg and s["building"].replace("-", "") == bldg
                                                             and s["zip"] == zip_code):
