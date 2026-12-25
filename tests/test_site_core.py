@@ -115,6 +115,54 @@ def test_ask_open_times(text, minute):
     assert ask(text)["openAt"] == minute
 
 
+@pytest.mark.parametrize("text,minute", [("italian around 8pm", 20 * 60), ("italian by 9:30", 21 * 60 + 30),
+                                         ("italian around 8", 20 * 60), ("italian around 7 tonight", 19 * 60),
+                                         ("italian open at noon", 12 * 60), ("italian open past midnight", 0)])
+def test_ask_a_time_is_not_a_place(text, minute):
+    """"around 8pm" was sent to the address lookup as the place "8pm", and noon and midnight were not
+    understood (found 2026-12-24)."""
+    a = ask(text)
+    assert (a["openAt"], a["near"], a["ignored"]) == (minute, None, [])
+    assert a["filters"] == {"cuisine": ["Italian"]}
+
+
+@pytest.mark.parametrize("text", ["italian at 4.6 rating", "italian at least 4.6 stars", "italian above 4.6", "italian rated 4.65"])
+def test_ask_a_rating_is_not_a_time(text):
+    """"at 4.5" was read as open at 4 AM, which empties the list, and the rating was dropped."""
+    a = ask(text)
+    assert (a["minRating"], a["openAt"], a["ignored"]) == (4.6, None, [])
+
+
+@pytest.mark.parametrize("text,prices", [("$$ or $$$ thai", ["$$", "$$$"]), ("$$,$$$ thai", ["$$", "$$$"]),
+                                         ("$-$$$ thai", ["$", "$$", "$$$"]), ("$$$ to $$$$ thai", ["$$$", "$$$$"]),
+                                         ("$$ thai", ["$$"])])
+def test_ask_takes_every_price_named(text, prices):
+    """Only the first price counted: "$$ or $$$" showed $$ alone."""
+    a = ask(text)
+    assert a["filters"] == {"price": prices, "cuisine": ["Thai"]} and a["ignored"] == []
+
+
+@pytest.mark.parametrize("text", ["thai near union square past 10 italian", "thai near union square around 10pm italian"])
+def test_ask_a_place_ends_where_the_time_begins(text):
+    """The looked-up place was "union square past 10 italian"."""
+    a = ask(text)
+    assert (a["near"], a["openAt"], a["ignored"]) == ("union square", 22 * 60, [])
+    assert a["filters"] == {"cuisine": ["Italian", "Thai"]} or a["filters"] == {"cuisine": ["Thai", "Italian"]}
+
+
+def test_ask_street_numbers_stay_in_the_address():
+    assert ask("italian around 8 Spruce St")["near"] == "8 spruce st"
+    assert ask("italian near 350 5th Ave, open now")["near"] == "350 5th ave"
+
+
+@pytest.mark.parametrize("text,said", [("thai near me", "near me"), ("thai around here", "around here"),
+                                       ("thai near my office", "near my office")])
+def test_ask_does_not_look_up_the_visitor_as_an_address(text, said):
+    """"near me" sent "me" to the address lookup, which can only answer with some other place."""
+    a = ask(text)
+    assert a["near"] is None and a["ignored"] == [said] and a["filters"] == {"cuisine": ["Thai"]}
+
+
 def test_ask_reports_what_it_could_not_place_instead_of_searching_for_it():
     a = ask("romantic italian with a view")
     assert a["filters"] == {"cuisine": ["Italian"]} and a["ignored"] == ["romantic", "view"]

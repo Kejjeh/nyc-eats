@@ -130,8 +130,10 @@
     const out = { filters: {}, minRating: null, openNow: false, openAt: null, near: null,
                   understood: [], ignored: [] };
     let s = ' ' + fold(text).replace(/[“”"]/g, ' ') + ' ';
-    const take = (re, fn) => {
-      s = s.replace(re, (...m) => { fn(...m); return ' '; });
+    /* `gap` is what a matched piece leaves behind. ';' ends a "near ..." place, so that
+       "near Union Square past 10 italian" does not look up "union square italian". */
+    const take = (re, fn, gap = ' ') => {
+      s = s.replace(re, (...m) => { fn(...m); return gap; });
     };
     const add = (key, values) => {
       const vals = (typeof values === 'function' ? values(vocab) : values).filter(Boolean);
@@ -139,17 +141,35 @@
       out.filters[key] = [...new Set([...(out.filters[key] || []), ...vals])];
     };
 
-    take(/\b(?:near|close to|around|by)\s+(.+?)(?=,|;|\s+(?:open|that|with|rated|under|for|and|serving|which|tonight|today)\b|\s*$)/,
-      (_, place) => { out.near = place.trim(); });
-    take(/\bopen now\b|\bopen right now\b|\bstill open\b/, () => { out.openNow = true; });
-    take(/\b(?:open )?(?:past|after|until|till|at)\s+(\d{1,2})(?::(\d\d))?\s*(am|pm)?\b|\bopen\s+(\d{1,2})(?::(\d\d))?\s*(am|pm)\b/,
-      (_, h, m, ap, h2, m2, ap2) => { out.openAt = clock(h || h2, m || m2, ap || ap2); });
-    take(/\b(?:open )?late(?: night)?\b|\blate-night\b/, () => { if (out.openAt == null) out.openAt = 23 * 60; });
-    take(/\b(?:rated\s+)?(4\.\d)\s*\+?(?:\s*(?:stars?|rating|or (?:better|higher|more)|and up))?/, (_, r) => {
+    /* Ratings, prices and times come first: "at 4.5" is a rating, not 4 o'clock, and
+       "around 8pm" is a time, not a place to look up. */
+    take(/\b(?:(?:rated|at least|at|above|over)\s+)*(4\.\d)\d*(?!\d*\s*(?:am|pm)\b)\s*\+?(?:\s*(?:stars?|rating|or (?:better|higher|more)|and up)\b)?/, (_, r) => {
       const n = Number(r);
       out.minRating = RATINGS.reduce((best, x) => (x <= n + 1e-9 ? x : best), RATINGS[0]);
-    });
-    take(/(^|\s)(\${1,4})(?=\s|,|$)/, (_, sp, d) => add('price', [d]));
+    }, ' ; ');
+    take(/(^|[\s,/])(\${1,4})\s*(?:-|to)\s*(\${1,4})(?=[\s,;/]|$)/g, (_, sp, from, to) => {
+      const [lo, hi] = [from.length, to.length].sort();
+      for (let n = lo; n <= hi; n += 1) add('price', ['$'.repeat(n)]);
+    }, ' ; ');
+    take(/(^|[\s,/])(\${1,4})(?=[\s,;/]|$)/g, (_, sp, d) => add('price', [d]), ' ; ');
+    take(/\bopen now\b|\bopen right now\b|\bstill open\b/, () => { out.openNow = true; }, ' ; ');
+    take(/\b(?:open )?(?:past|after|until|till|at|around|by)\s+(noon|midnight)\b/,
+      (_, word) => { out.openAt = word === 'noon' ? 12 * 60 : 0; }, ' ; ');
+    take(/\b(?:open )?(?:past|after|until|till|at)\s+(\d{1,2})(?::(\d\d))?\s*(am|pm)?\b|\bopen\s+(\d{1,2})(?::(\d\d))?\s*(am|pm)\b/,
+      (_, h, m, ap, h2, m2, ap2) => { out.openAt = clock(h || h2, m || m2, ap || ap2); }, ' ; ');
+    /* "around" and "by" also start an address ("around 8 Spruce St"), so a bare hour counts only
+       where the phrase ends. */
+    take(/\b(?:open )?(?:around|by)\s+(\d{1,2})(?:(?::(\d\d))?\s*(am|pm)\b|:(\d\d)\b|(?=\s*(?:[,;]|$)|\s+(?:tonight|today)\b))/,
+      (_, h, m, ap, m2) => { out.openAt = clock(h, m || m2, ap); }, ' ; ');
+    take(/\b(?:open )?late(?: night)?\b|\blate-night\b/, () => { if (out.openAt == null) out.openAt = 23 * 60; }, ' ; ');
+    take(/\b(near|close to|around|by)\s+([^,;]+?)(?=,|;|\s+(?:open|that|with|rated|under|for|and|serving|which|tonight|today)\b|\s*$)/,
+      (_, word, place) => {
+        const at = place.trim();
+        /* The address lookup knows street addresses, not the visitor: it would answer "me" with
+           some other place. The page's Here button does this. */
+        if (/^(?:me|us|here|by|my\b.*)$/.test(at)) out.ignored.push(`${word} ${at}`);
+        else out.near = at || null;
+      });
     for (const [re, key, values] of ASK_PHRASES) take(new RegExp(re.source, 'g'), () => add(key, values));
 
     /* Places and cuisines from the data itself, longest name first so "Upper East Side"
@@ -170,7 +190,7 @@
       if (re.test(s)) { s = s.replace(re, ' '); add(key, [value]); }
     }
 
-    out.ignored = s.split(/[\s,;.!?]+/).filter((w) => w && !ASK_STOP.has(w));
+    out.ignored.push(...s.split(/[\s,;.!?]+/).filter((w) => w && !ASK_STOP.has(w)));
     for (const v of Object.values(out.filters)) out.understood.push(...v);
     return out;
   }
