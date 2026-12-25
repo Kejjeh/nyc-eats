@@ -159,7 +159,7 @@
       (_, h, m, ap, h2, m2, ap2) => { out.openAt = clock(h || h2, m || m2, ap || ap2); }, ' ; ');
     /* "around" and "by" also start an address ("around 8 Spruce St"), so a bare hour counts only
        where the phrase ends. */
-    take(/\b(?:open )?(?:around|by)\s+(\d{1,2})(?:(?::(\d\d))?\s*(am|pm)\b|:(\d\d)\b|(?=\s*(?:[,;]|$)|\s+(?:tonight|today)\b))/,
+    take(/\b(?:open )?(?:around|by)\s+(\d{1,2})(?:(?::(\d\d))?\s*(am|pm)\b|:(\d\d)\b|(?=\s*(?:[,;]|$)|\s+(?:tonight|today|in|near|on|at|for|with|and|or|that|open|rated)\b))/,
       (_, h, m, ap, m2) => { out.openAt = clock(h, m || m2, ap); }, ' ; ');
     take(/\b(?:open )?late(?: night)?\b|\blate-night\b/, () => { if (out.openAt == null) out.openAt = 23 * 60; }, ' ; ');
     take(/\b(near|close to|around|by)\s+([^,;]+?)(?=,|;|\s+(?:open|that|with|rated|under|for|and|serving|which|tonight|today)\b|\s*$)/,

@@ -150,6 +150,16 @@ def test_ask_a_place_ends_where_the_time_begins(text):
     assert a["filters"] == {"cuisine": ["Italian", "Thai"]} or a["filters"] == {"cuisine": ["Thai", "Italian"]}
 
 
+@pytest.mark.parametrize("text,near,filters", [
+    ("italian around 8 in the east village", None, {"cuisine": ["Italian"], "neighborhood": ["East Village"]}),
+    ("italian around 8 near union square", "union square", {"cuisine": ["Italian"]}),
+    ("italian by 8 with delivery", None, {"cuisine": ["Italian"], "offers": ["Delivery"]})])
+def test_ask_a_bare_hour_before_another_phrase_is_a_time(text, near, filters):
+    """Review of PR #38: "around 8 in Astoria" still looked up "8 in astoria" as an address."""
+    a = ask(text)
+    assert (a["openAt"], a["near"], a["filters"], a["ignored"]) == (20 * 60, near, filters, [])
+
+
 def test_ask_street_numbers_stay_in_the_address():
     assert ask("italian around 8 Spruce St")["near"] == "8 spruce st"
     assert ask("italian near 350 5th Ave, open now")["near"] == "350 5th ave"
