@@ -11,6 +11,7 @@
   const KEY = "AIzaSyCW67AGhe2ZlZgObKtzUVfbq6tg_y_wVns";
   const NYC = { south: 40.57, west: -74.03, north: 40.92, east: -73.73 };
   const STATIONS_FROM_ZOOM = 13;
+  const CLOSEST_FIT = 16;   // the free map's maxZoom: two rows at one address are a box of no size, which Google fits at 22
 
   const box = document.getElementById("map");
   const note = document.getElementById("note");
@@ -18,7 +19,7 @@
   const tip = document.getElementById("tip");
   const say = (text) => { document.getElementById("note-text").textContent = text; note.hidden = !text; };
 
-  let G = null, map = null, want = null, fitKey = null, subwayKey = null, closeKey = null, me = null, located = null;
+  let G = null, map = null, want = null, fitKey = null, subwayKey = null, closeKey = null, me = null, located = null, settled = false;
   let dots = [], lines = [], stations = [];
 
   addEventListener("message", (e) => {
@@ -53,6 +54,7 @@
       mapTypeControl: false, streetViewControl: false, fullscreenControl: true, gestureHandling: "greedy",   // the wheel zooms, as on the free map
     });
     map.fitBounds(NYC, 0);
+    G.event.addListenerOnce(map, "idle", () => { settled = true; look(); });
     map.addListener("zoom_changed", drawStations);
     map.addListener("dragstart", () => { tip.hidden = true; });
     tell({ type: "gmap:ready" });
@@ -97,13 +99,20 @@
       closeKey = null;
       drawStations();
     }
-    if (w.fit && w.fit.key !== fitKey) {
-      fitKey = w.fit.key;
-      if (w.fit.center) { map.setCenter({ lat: w.fit.center[0], lng: w.fit.center[1] }); map.setZoom(w.fit.zoom); }
-      else if (w.fit.bounds) {
-        const [[s, west], [n, e]] = w.fit.bounds;
-        map.fitBounds({ south: s, west, north: n, east: e }, 24);
-      }
+    look();
+  }
+
+  // Move to what the page asked for. Until the new map's first "idle", Google holds the opening fitBounds
+  // back and then applies it over any centre and zoom set meanwhile, so the move waits for that.
+  function look() {
+    const fit = want && want.fit;
+    if (!settled || !fit || fit.key === fitKey) return;
+    fitKey = fit.key;
+    if (fit.center) { map.setCenter({ lat: fit.center[0], lng: fit.center[1] }); map.setZoom(fit.zoom); }
+    else if (fit.bounds) {
+      const [[s, west], [n, e]] = fit.bounds;
+      map.fitBounds({ south: s, west, north: n, east: e }, 24);
+      if (map.getZoom() > CLOSEST_FIT) map.setZoom(CLOSEST_FIT);
     }
   }
 
