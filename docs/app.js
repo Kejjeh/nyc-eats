@@ -214,8 +214,9 @@ function haystack(r) {
 /* The always-on controls (rating, open now, distance) are tested here too, so a
    facet's count is what clicking it would show under them. */
 function matches(r, exceptKey, anyScope = false) {
-  /* A #place= link names one restaurant; nothing else applies while it does. */
-  if (STATE.place) return r.id === STATE.place;
+  /* A #place= link names one restaurant; nothing else applies while it does. A facet's count
+     leaves the link out: ticking a box leaves it too, so that is what the box would show. */
+  if (STATE.place && !exceptKey) return r.id === STATE.place;
   if (!anyScope && !inScope(r, STATE.scope)) return false;
   if (r.rating == null || r.rating < STATE.minRating) return false;
   if (STATE.q && !haystack(r).includes(STATE.q)) return false;
