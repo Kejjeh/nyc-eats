@@ -8,8 +8,6 @@ on:
   schedule:
     - cron: '23 10 * * *'   # 5:23 AM New York (winter); Google's day starts at 08:00 UTC
   workflow_dispatch:
-  push:   # TEMPORARY, removed before merge
-    branches: [claude/auto-refresh-on-github]
 
 concurrency:
   group: refresh

@@ -22,7 +22,8 @@ python -m nyceats discover -n 20                # dry run: prints what 20 calls 
 python -m nyceats discover --live -n 20         # add --pool details/themed/nearby to run one pool. BILLED SKUs, inside the free cap. Owner OK first, every time
 python -m nyceats menus -n 50                   # free, network: read 50 restaurants' own sites -> data/menus.json
 python -m nyceats monthly                       # free: spine + seed + dry run of every pool
-python -m nyceats monthly --live                # the monthly refresh: every pool to its cap, menus, build (scheduled task)
+python -m nyceats monthly --live                # by hand: every pool to its cap, menus, build. Owner OK first, every time
+python -m nyceats today                         # offline: what the scheduled refresh on GitHub does today (ADR 0009)
 python -m nyceats build                         # offline: -> docs/data/restaurants.json, page.json (its packed copy) + changes.json (openings/closings)
 python -m nyceats page                          # offline: repack restaurants.json into page.json only (`build` does it too)
 python -m http.server 8771 --directory docs     # view the site; file:// does NOT work (fetch)
@@ -44,6 +45,7 @@ Set `PYTHONUTF8=1` on Windows when printing names (macrons, accents).
 | `nyceats/places_api.py` | Field masks, `sku_for` (bills at the highest field tier), `parse_place`, `Client` |
 | `nyceats/plan.py` | Discovery plan: four pools (details, themed, nearby, fill), stable item ids, density grid |
 | `nyceats/discover.py` | Dry run / live run; merges results into `data/places.json`; resumes from `data/discovery_state.json` |
+| `nyceats/daily.py`, `.github/workflows/refresh.yml` | The refresh GitHub runs and publishes by itself: Mondays, daily while Google is allowed (`GOOGLE_MONTHS`, 30 calls a day per endpoint). Adding a month is the owner's decision (ADR 0009) |
 | `nyceats/menus.py` | Menu crawl (ADR 0004): robots.txt, menu-link and PDF finder, evidence sentences + prices → `data/menus.json` |
 | `nyceats/changes.py` | Openings and closings (ADR 0007): refresh snapshot `data/changes/YYYY-MM.json`, diff with the last one → feed `docs/data/changes.json`. Run by `build` |
 | `nyceats/build.py` | Scope filter (`leave_out_reason`: review floor, dinner types, ADR 0005), category evidence (ADR 0003), neighborhoods, cuisine, awards, score → payload |
@@ -63,8 +65,8 @@ Set `PYTHONUTF8=1` on Windows when printing names (macrons, accents).
 - **Never hand-edit generated files:** `docs/data/restaurants.json`, `docs/data/page.json`, `data/places.json`,
   `data/discovery_state.json`, `data/menus.json`, `data/history/*`, `data/changes/*`, `docs/data/changes.json`, `data/seed/rw_roster.json`, `data/city/*`. Never lower a count in
   `data/quota_ledger.json`; code only adds to it.
-- **Google costs money.** Only `discover --live` calls Google. Every request goes through `Client`, which
-  reserves in the ledger first; there is no other path. Do not add one. Owner OK before every live run.
+- **Google costs money.** Only `discover --live`, `monthly --live` and the scheduled `google-today` call Google. Every request goes through `Client`, which
+  reserves in the ledger first; there is no other path. Do not add one. Owner OK before every live run; for `google-today` they gave it for January 2027 only.
 - **Borough comes from the ZIP** (City spine majority), not from the search rectangle; a ZIP not in the
   spine (NJ, Nassau) is out of scope. **Neighborhood comes from DOHMH `nta`** (ADR 0001), by phone or
   name+building match, else from same-building records when they all agree, else null.
