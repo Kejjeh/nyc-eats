@@ -14,11 +14,16 @@
 
 /* On a phone the whole header is about half the screen, so where it wraps only its last row, Search and
    Filters, stays pinned: app.js sets --above to the height of what comes before it. */
-@media (max-width: 900px) { .controls { top: calc(-1 * var(--above, 0px)); } }
+@media (max-width: 1000px) { .controls { top: calc(-1 * var(--above, 0px)); } }
 @media (max-width: 640px) {
   .searchRow.pinRow { flex-wrap: nowrap; }
   .pinRow .search { flex: 1 1 auto; }
   .eatsRow .sortSel { flex: 1 1 100%; }
+}
+/* The narrowest phones: Award winners / Everything is wider than the screen, so its words wrap. */
+@media (max-width: 370px) {
+  .scopeToggle { display: flex; margin-right: 0; }
+  .scopeToggle .btn { flex: 1 1 auto; white-space: normal; }
 }
 
 .pill.cat   { background: var(--value-sub); color: var(--value); border-color: var(--value); }
