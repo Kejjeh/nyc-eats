@@ -76,10 +76,10 @@ const ask = (text) => { get('ask').value = text; get('askForm').fire('submit'); 
 """
 
 
-def page(steps: str, hash_: str = ""):
+def page(steps: str, hash_: str = "", extra: str = ""):
     """Load the page at `hash_`, run the JS `steps`, return what they return."""
     docs = paths.ROOT / "docs"
-    script = "\n".join([f"const HASH = {json.dumps(hash_)};", DOM,
+    script = "\n".join([f"const HASH = {json.dumps(hash_)};", DOM, extra,
                         # `module` hidden: family.js would export to it instead of to the page.
                         *(f"((module) => {{ {(docs / f).read_text(encoding='utf-8')}\n}})();"
                           for f in ("core.js", "family.js", "app.js")),
@@ -144,3 +144,16 @@ def test_a_slow_lookup_does_not_undo_a_later_question():
     assert page("waiting['union square'] = null; ask('Italian near Union Square'); await settle();"
                 " ask('Italian near Bronx'); await settle(); waiting['union square'](); await settle();"
                 " return [names(), get('nearStatus').textContent];") == [["Bronx Table"], "Near bronx."]
+
+
+def test_every_filter_box_has_its_own_id():
+    """The page hands focus back by id after a tick. "$".."$$$$" shared one id, and so did the three Michelin
+    star levels, so ticking $$$ from the keyboard left the focus on $$ (found 2026-12-24)."""
+    ids, back = page("""
+      const boxes = () => get('facets').children.flatMap((g) => g.children).filter((c) => c.className === 'facetOpt')
+        .map((label) => label.children[0]);
+      const all = boxes().map((cb) => cb.id);
+      return [all, all.map((id) => boxes().findIndex((cb) => cb.id === id))];""", extra="""
+      ROWS.forEach((r, i) => { r.price = i + 1; });
+      ROWS[0].awards = ['Michelin ★★ 2025']; ROWS[1].awards = ['Michelin ★★★ 2025'];""")
+    assert len(ids) >= 10 and back == list(range(len(ids)))

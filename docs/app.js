@@ -356,7 +356,7 @@ function renderFacets() {
       const label = el('label', 'facetOpt');
       const cb = el('input');
       cb.type = 'checkbox';
-      cb.id = `f-${f.key}-${fold(v).replace(/\W+/g, '-')}`;
+      cb.id = `f-${f.key}-${encodeURIComponent(v)}`;   // one per value: "$" and "$$" fold to the same word
       cb.checked = Boolean(chosen && chosen.has(v));
       cb.addEventListener('change', () => {
         leavePlace();
