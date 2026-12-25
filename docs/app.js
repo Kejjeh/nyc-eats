@@ -671,7 +671,7 @@ function startGoogle() {
     if (msg.type === 'gmap:status') $('#mapGaps').textContent = msg.text;
     if (msg.type === 'gmap:click' && GMAP.rows[msg.id]) showDetail(GMAP.rows[msg.id]);
   });
-  $('#gmap').src = 'google-map.html?v=3';
+  $('#gmap').src = 'google-map.html?v=4';
 }
 
 function drawGoogle(placed, fit, color) {
