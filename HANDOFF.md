@@ -54,6 +54,8 @@ The map also has a Free map / Google / Side by side switch while the owner compa
    refresh does it), which now also fetches each restaurant's first pre-permit inspection. Check that the
    spine summary's `with_pre_permit_inspection` is not 0; 0 means the city renamed the inspection type
    (`spine.PRE_PERMIT`). Not checked from the cloud: the city's data host is blocked there.
+2a. **`docs/data/page.json` (2026-12-25, ADR 0008)** is new, and `build` writes it. The monthly refresh PR must
+   commit it with `restaurants.json`; the tests fail if it doesn't match.
 2a. **Old permits (2026-12-25).** Two city permits that share a phone and a building used to tie, and the lowest camis
    (usually the old one) won. The closest name, then the latest inspection, wins now. The site shows it after the
    next `build` on the owner's PC: expect some health grades and a few openings (new owners) to change.

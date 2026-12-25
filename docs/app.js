@@ -9,9 +9,9 @@
 'use strict';
 
 const { fold, isHttpURL, isOpenAt, nycNow, weightedRating, distanceMi, priceLabel, deliveryLinks,
-        awardKind, parseAsk, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS } = window.EATS;
+        awardKind, parseAsk, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS, unpack } = window.EATS;
 
-const DATA_URL = 'data/restaurants.json';
+const DATA_URL = 'data/page.json';   // data/restaurants.json, packed for the download (core.js unpack)
 const SUBWAY_URL = 'data/subway.json';   // copied from nyc-deals (scripts/build_subway.py, MTA GTFS)
 const LEAFLET = 'vendor/leaflet-1.9.4/';
 const GEOSEARCH = 'https://geosearch.planninglabs.nyc/v2/search';
@@ -886,11 +886,11 @@ async function boot() {
   $('#rows').append(el('p', 'empty', 'Loading the guide…'));
   let payload;
   try {
-    payload = await timedFetch(DATA_URL);
+    payload = unpack(await timedFetch(DATA_URL));
   } catch (err) {
     $('#rows').textContent = '';
     $('#rows').append(el('p', 'empty', `Could not load the guide (${err.name === 'AbortError'
-      ? 'no answer within fifteen seconds' : err.message}). The data file is docs/data/restaurants.json.`));
+      ? 'no answer within fifteen seconds' : err.message}). The data file is docs/data/page.json.`));
     return;
   }
   STATE.data = payload;

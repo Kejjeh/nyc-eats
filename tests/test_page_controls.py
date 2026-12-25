@@ -51,7 +51,7 @@ get('minRating').options = ['4.2', '4.5', '4.7'].map((value) => ({ value }));
 get('radius').options = ['1', '0'].map((value) => ({ value }));
 
 const row = (id, name, borough, cuisine, lat, awards = []) => ({ id, name, borough, cuisine, lat, lng: -73.99, awards,
-  rating: 4.8, reviews: 100, categories: [], hours: [[0, 0, 0, null, 0, 0]], source: 'google', checked: '2026-12-01' });
+  rating: 4.8, reviews: 100, categories: [], hours: [[0, 0, 0, null, 0, 0]], source: 'google', checked: '2026-12-01', maps_url: -1 });
 const ROWS = [row('ChIJ_linked_1', 'Linked Room', 'Queens', 'Thai', 40.60), row('ChIJ_bronx_02', 'Bronx Table', 'Bronx', 'Italian', 40.85),
   row('ChIJ_star_003', 'Star House', 'Manhattan', 'French', 40.735, ['Michelin ★ 2025']),
   row('ChIJ_trat_004', 'Trattoria', 'Manhattan', 'Italian', 40.736)];
@@ -59,9 +59,11 @@ const GEO = { 'union square': [-73.99, 40.735], bronx: [-73.99, 40.85] };
 const waiting = {};   // address -> answer it later, by hand
 globalThis.fetch = async (url) => {
   const json = (body) => ({ ok: true, json: async () => body });
-  if (url === 'data/restaurants.json') {
+  if (url === 'data/page.json') {
+    const keys = Object.keys(ROWS[0]);
     return json({ meta: { restaurants: 4, min_rating: 4.2, by_borough: {}, with_google_details: 4, generated_at: '2026-12-01T00:00:00Z' },
-      restaurants: ROWS });
+      count: ROWS.length, maps_tails: [], hours_text: {},
+      columns: Object.fromEntries(keys.map((k) => [k, ROWS.map((r) => r[k])])) });
   }
   const text = new URL(url).searchParams.get('text');
   if (text in waiting) await new Promise((go) => { waiting[text] = go; });

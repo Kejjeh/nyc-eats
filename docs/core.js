@@ -272,9 +272,73 @@
     return { bounds: NYC_BOUNDS };
   }
 
+  /* ---------- the page's data file (data/page.json, written by nyceats/pagefile.py) ---------- */
+
+  const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+  /* "012:690+240 012:990+330" (days, opening minute + minutes open) -> [[day, h, m, day, h, m], ...] */
+  function unpackHours(code) {
+    if (typeof code !== 'string') return code;   // unknown, or a week the short form cannot say
+    const out = [];
+    for (const group of code.split(' ')) {
+      const [days, span] = group.split(':');
+      const [start, length] = span.split('+');
+      const from = Number(start), to = from + Number(length);
+      for (const d of days) {
+        out.push([Number(d), Math.floor(from / 60), from % 60].concat(length === '' ? [null, null, null]
+          : [(Number(d) + Math.floor(to / 1440)) % 7, Math.floor((to % 1440) / 60), to % 60]));
+      }
+    }
+    return out.sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2]);
+  }
+
+  /* The week in Google's words. The file carries the few weeks this gets wrong. */
+  function hoursText(hours) {
+    if (!hours || !hours.length) return null;
+    if (hours.length === 1 && hours[0][3] == null) return DAY_NAMES.map((d) => `${d}: Open 24 hours`);
+    const clock = (h, m) => `${h % 12 || 12}:${String(m).padStart(2, '0')}`;
+    const half = (h) => (h >= 12 ? 'PM' : 'AM');
+    return DAY_NAMES.map((name, i) => {
+      const spans = hours.filter((p) => p[0] === (i + 1) % 7).map(([d1, h1, m1, d2, h2, m2]) => (
+        `${clock(h1, m1)}${d1 === d2 && half(h1) === half(h2) ? '' : `\u202f${half(h1)}`}\u2009–\u2009${clock(h2, m2)}\u202f${half(h2)}`));
+      return `${name}: ${spans.join(', ') || 'Closed'}`;
+    });
+  }
+
+  /* Google's number for a place is the last 8 bytes of its place_id, lowest first. */
+  function mapsLink(v, id, tails) {
+    if (typeof v !== 'number') return v;
+    if (v < 0) return `https://www.google.com/maps/place/?q=place_id:${id}`;
+    const bytes = atob(id.replace(/-/g, '+').replace(/_/g, '/'));
+    let cid = 0n;
+    for (let i = bytes.length - 1; i >= bytes.length - 8; i -= 1) cid = cid * 256n + BigInt(bytes.charCodeAt(i));
+    return `https://maps.google.com/?cid=${cid}${tails[v]}`;
+  }
+
+  /* The packed file -> { meta, restaurants }, the same rows as data/restaurants.json. */
+  function unpack(file) {
+    for (const k of Object.keys(file.columns)) {
+      if (file.columns[k].length !== file.count) throw new Error(`the data file is damaged (${k})`);
+    }
+    const { maps_url: links, ...columns } = file.columns;
+    const names = Object.keys(columns);
+    const restaurants = Array.from({ length: file.count }, (_, i) => {
+      // Worked out only when a card asks: 9,000 of each would hold up the first list on a phone.
+      const r = {
+        get hours_text() { return i in file.hours_text ? file.hours_text[i] : hoursText(this.hours); },
+        get maps_url() { return mapsLink(links[i], this.id, file.maps_tails); },
+      };
+      for (const k of names) r[k] = columns[k][i];
+      r.hours = unpackHours(r.hours);
+      if (r.address && r.address.endsWith('*')) r.address = `${r.address.slice(0, -1)}, NY ${r.zip}, USA`;
+      return r;
+    });
+    return { meta: file.meta, restaurants };
+  }
+
   /* Which map to show: the free one (OpenStreetMap tiles), Google's, or both side by side. */
   const MAP_ENGINES = ['free', 'google', 'both'];
 
   root.EATS = { fold, isHttpURL, isOpenAt, nycNow, weightedRating, distanceMi, priceLabel, deliveryLinks,
-                awardKind, parseAsk, clock, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS };
+                awardKind, parseAsk, clock, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS, unpack };
 })(typeof window !== 'undefined' ? window : globalThis);

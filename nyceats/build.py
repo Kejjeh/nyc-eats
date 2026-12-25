@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from datetime import datetime, timezone
 
-from . import changes, paths, spine
+from . import changes, pagefile, paths, spine
 from .jsonio import read_json, write_json
 from .ledger import billing_month
 from .menus import current_evidence
@@ -358,6 +358,7 @@ def build(write: bool = True) -> dict:
             raise RuntimeError(f"payload would shrink from {old['meta']['restaurants']} to {len(rows)} rows; "
                                "refusing. Check the inputs before publishing a thinner guide.")
         write_payload(paths.SITE_DATA, meta, rows)
+        pagefile.write(paths.PAGE_DATA, read_json(paths.SITE_DATA))
         meta["changes"] = changes.update(rows, closed, places)
         write_json(paths.HISTORY / f"{month}.json", {r["id"]: [r["rating"], r["reviews"]] for r in rows},
                    compact_rows=True)

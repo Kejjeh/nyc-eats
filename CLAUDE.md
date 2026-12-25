@@ -14,7 +14,7 @@ Read `HANDOFF.md` for what's next and `GLOSSARY.md` for the terms. Decisions: `d
 
 ```bash
 pip install -r requirements.txt                 # requests, pypdf, pytest, tzdata
-python -m pytest tests -q                       # ~1s. Expect: 254 passed (node tests skip without node)
+python -m pytest tests -q                       # ~10s. Expect: 284 passed (node tests skip without node)
 python -m nyceats spine                         # NETWORK, free: DOHMH + NTA names -> data/city/ (~15 s)
 python -m nyceats seed                          # local, free: nyc-restaurants roster -> data/seed/rw_roster.json
 python -m nyceats plan                          # offline: discovery plan vs this month's ledger
@@ -23,7 +23,8 @@ python -m nyceats discover --live -n 20         # add --pool details/themed/near
 python -m nyceats menus -n 50                   # free, network: read 50 restaurants' own sites -> data/menus.json
 python -m nyceats monthly                       # free: spine + seed + dry run of every pool
 python -m nyceats monthly --live                # the monthly refresh: every pool to its cap, menus, build (scheduled task)
-python -m nyceats build                         # offline: -> docs/data/restaurants.json + changes.json (openings/closings)
+python -m nyceats build                         # offline: -> docs/data/restaurants.json, page.json (its packed copy) + changes.json (openings/closings)
+python -m nyceats page                          # offline: repack restaurants.json into page.json only (`build` does it too)
 python -m http.server 8771 --directory docs     # view the site; file:// does NOT work (fetch)
 python nyceats/google_ledger.py --remote        # free, works in the cloud: this month's Google calls per SKU vs the 950 cap, all four repos
 ```
@@ -46,6 +47,7 @@ Set `PYTHONUTF8=1` on Windows when printing names (macrons, accents).
 | `nyceats/menus.py` | Menu crawl (ADR 0004): robots.txt, menu-link and PDF finder, evidence sentences + prices → `data/menus.json` |
 | `nyceats/changes.py` | Openings and closings (ADR 0007): refresh snapshot `data/changes/YYYY-MM.json`, diff with the last one → feed `docs/data/changes.json`. Run by `build` |
 | `nyceats/build.py` | Scope filter (`leave_out_reason`: review floor, dinner types, ADR 0005), category evidence (ADR 0003), neighborhoods, cuisine, awards, score → payload |
+| `nyceats/pagefile.py` | Packs `restaurants.json` into `docs/data/page.json`, the only data the page downloads (ADR 0008); `docs/core.js` `unpack` is the other half |
 | `nyceats/names.py` | Name similarity (copied from omakase, threshold 0.80), phone, ZIP, building number |
 | `docs/index.html`, `app.js` | The page (ported from nyc-restaurants `docs/venues.js`); opens on the award winners (ADR 0006) |
 | `docs/changes.html`, `changes.js`, `changes.css` | Openings and closings page, from `data/changes.json`; pure logic tested by `tests/test_changes_page.py` |
@@ -58,7 +60,7 @@ Set `PYTHONUTF8=1` on Windows when printing names (macrons, accents).
 
 - **Restaurants are keyed by Google `place_id`.** The seed merges roster rows that share one (25 do, e.g.
   "Babbo" / "Babbo Ristorante e Enoteca") and lists the other names in `also_listed_as`.
-- **Never hand-edit generated files:** `docs/data/restaurants.json`, `data/places.json`,
+- **Never hand-edit generated files:** `docs/data/restaurants.json`, `docs/data/page.json`, `data/places.json`,
   `data/discovery_state.json`, `data/menus.json`, `data/history/*`, `data/changes/*`, `docs/data/changes.json`, `data/seed/rw_roster.json`, `data/city/*`. Never lower a count in
   `data/quota_ledger.json`; code only adds to it.
 - **Google costs money.** Only `discover --live` calls Google. Every request goes through `Client`, which
@@ -72,12 +74,12 @@ Set `PYTHONUTF8=1` on Windows when printing names (macrons, accents).
 - Frontend: bump `?v=N` on a changed `.js`/`.css` in `index.html`. No `innerHTML` for data; every href
   through `isHttpURL()`; facet counts via `matches(row, exceptKey)`.
 - nyc-restaurants and omakase are **read-only** from here (owner rule). Code is shared by copying.
-- **Do not read into context:** `docs/data/restaurants.json`, `data/places.json`, `data/city/dohmh.json`,
+- **Do not read into context:** `docs/data/restaurants.json`, `docs/data/page.json`, `data/places.json`, `data/city/dohmh.json`,
   `data/seed/rw_roster.json`, `docs/data/boroughs.json`, `docs/data/subway.json`, `docs/vendor/`. Use `python -c` one-liners.
 
 ## Before you finish any task
 
-1. `python -m pytest tests -q` → `254 passed` (more if you added tests). CI runs the same on push and PR.
+1. `python -m pytest tests -q` → `284 passed` (more if you added tests). CI runs the same on push and PR.
 2. `python -m nyceats build` → exits 0; `restaurants` did not drop unless you meant it (9,588 on 2026-11-10,
    after the November fill searches); check `left_out` and `neighborhood_match` in the printed meta.
 3. `git diff --stat` → only files you meant to change. A changed page file has its `?v=` bumped.
