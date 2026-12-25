@@ -9,6 +9,7 @@
                           --upgrade re-reads sites read before the crawl read PDF menus
   monthly [--live]        spine, seed, every pool up to the cap, menus, build. Dry without --live
   build                   merge everything into docs/data/restaurants.json (offline)
+  page                    repack docs/data/restaurants.json into docs/data/page.json (offline; `build` does it too)
 """
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ def main(argv=None) -> int:
     p_month = sub.add_parser("monthly")
     p_month.add_argument("--live", action="store_true", help="spend this month's free Google allowance")
     sub.add_parser("build")
+    sub.add_parser("page")
     a = ap.parse_args(argv)
 
     if a.cmd == "spine":
@@ -59,6 +61,11 @@ def main(argv=None) -> int:
         print(json.dumps(crawl(a.limit, everything=a.all, upgrade=a.upgrade), indent=1))
     elif a.cmd == "monthly":
         print(json.dumps(monthly(a.live), indent=1))
+    elif a.cmd == "page":
+        from . import pagefile, paths
+        from .jsonio import read_json
+        pagefile.write(paths.PAGE_DATA, read_json(paths.SITE_DATA))
+        print(json.dumps({"page.json bytes": paths.PAGE_DATA.stat().st_size}))
     elif a.cmd == "build":
         from .build import build
         print(json.dumps(build(), indent=1))
