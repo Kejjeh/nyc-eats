@@ -122,9 +122,15 @@ const PRESETS = [
   { label: 'Delivers', apply: () => setFilter('offers', ['Delivery']) },
 ];
 
+/* A #place= link shows its one restaurant until the visitor asks for something else. Every control
+   that narrows the list calls this; without it they all looked broken, because matches() lets
+   nothing else apply while a linked restaurant is showing. */
+function leavePlace() { STATE.place = null; }
+
 /* A preset, like Ask, is a fresh question about the whole guide, so it searches Everything:
    only 6 of the Bronx's restaurants hold an award. */
 function setFilter(key, values) {
+  leavePlace();
   STATE.filters.clear();
   STATE.filters.set(key, new Set(values));
   STATE.scope = 'all';
@@ -353,6 +359,7 @@ function renderFacets() {
       cb.id = `f-${f.key}-${fold(v).replace(/\W+/g, '-')}`;
       cb.checked = Boolean(chosen && chosen.has(v));
       cb.addEventListener('change', () => {
+        leavePlace();
         const set = STATE.filters.get(f.key) || new Set();
         if (cb.checked) set.add(v); else set.delete(v);
         if (set.size) STATE.filters.set(f.key, set); else STATE.filters.delete(f.key);
@@ -478,12 +485,12 @@ function askVocab() {
 }
 
 /* Replace the current view with what the question asks for, and say what was understood. */
-function ask(text) {
+async function ask(text) {
   if (!text) return;
   const a = parseAsk(text, askVocab());
   STATE.filters.clear();
   STATE.scope = 'all';  // a question is about the whole guide, not only the award winners
-  STATE.place = null;
+  leavePlace();
   STATE.q = ''; $('#q').value = '';
   STATE.openNow = a.openNow;
   STATE.openAt = a.openAt;
@@ -498,11 +505,19 @@ function ask(text) {
   if (a.openNow) said.push('open now');
   if (a.openAt != null) said.push(`open at ${clockLabel(a.openAt)}`);
   if (a.minRating != null) said.push(`rated ${a.minRating}+`);
-  if (a.near) said.push(`near “${a.near}”`);
-  $('#askStatus').textContent = (said.length ? `Showing: ${said.join(' · ')}.` : 'No filters recognised.')
-    + (a.ignored.length ? ` Not understood: ${a.ignored.join(', ')}.` : '');
+  const say = (list, note = '') => {
+    $('#askStatus').textContent = (list.length ? `Showing: ${list.join(' · ')}.` : 'No filters recognised.')
+      + note + (a.ignored.length ? ` Not understood: ${a.ignored.join(', ')}.` : '');
+  };
+  say(a.near ? [...said, `near “${a.near}”`] : said);
   STATE.shown = PAGE;
-  if (a.near) { $('#near').value = a.near; geocode(a.near); } else { clearNear(); apply(); }
+  /* Show the rest of the answer now, without the last question's address: the lookup may fail, and
+     then the list must still be the one the status line describes. */
+  clearNear();
+  apply();
+  if (!a.near) return;
+  $('#near').value = a.near;
+  if (await geocode(a.near) === false) say(said, ` “${a.near}” could not be looked up, so distance is not counted.`);
 }
 
 /* ---------- near an address --------------------------------------------- */
@@ -514,7 +529,11 @@ function setNear(lat, lng, label) {
   if (STATE.sort === DEFAULT_SORT) { STATE.sort = 'distance'; $('#sort').value = 'distance'; }
 }
 
+/* Only the latest address request may move the list: a slow answer to an earlier one is dropped. */
+let LOOKUP = 0;
+
 function clearNear() {
+  LOOKUP += 1;
   STATE.near = null;
   $('#near').value = '';
   $('#nearClear').hidden = true;
@@ -534,18 +553,26 @@ async function timedFetch(url) {
   }
 }
 
+/* True when the list moved to the address, false when the lookup failed, null when a later
+   request replaced this one. */
 async function geocode(text) {
+  const mine = ++LOOKUP;
   $('#nearStatus').textContent = `Looking up “${text}”…`;
   try {
     const j = await timedFetch(`${GEOSEARCH}?size=1&text=${encodeURIComponent(text)}`);
+    if (mine !== LOOKUP) return null;
     const f = j.features && j.features[0];
-    if (!f) { $('#nearStatus').textContent = `NYC GeoSearch found nothing for “${text}”.`; return; }
+    if (!f) { $('#nearStatus').textContent = `NYC GeoSearch found nothing for “${text}”.`; return false; }
     const [lng, lat] = f.geometry.coordinates;
+    leavePlace();
     setNear(lat, lng, (f.properties && f.properties.label) || text);
     STATE.shown = PAGE;
     apply();
+    return true;
   } catch (err) {
+    if (mine !== LOOKUP) return null;
     $('#nearStatus').textContent = `Address lookup failed (${err.name === 'AbortError' ? 'no answer in 15 s' : err.message}).`;
+    return false;
   }
 }
 
@@ -754,7 +781,7 @@ function renderCoverage() {
 
 function wire() {
   const q = $('#q');
-  q.addEventListener('input', () => { STATE.q = fold(q.value.trim()); STATE.shown = PAGE; apply(); });
+  q.addEventListener('input', () => { leavePlace(); STATE.q = fold(q.value.trim()); STATE.shown = PAGE; apply(); });
   document.addEventListener('keydown', (e) => {
     if (e.key === '/' && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) {
       e.preventDefault();
@@ -762,9 +789,9 @@ function wire() {
     }
   });
   $('#sort').addEventListener('change', (e) => { STATE.sort = e.target.value; apply(); });
-  $('#minRating').addEventListener('change', (e) => { STATE.minRating = Number(e.target.value); STATE.shown = PAGE; apply(); });
-  $('#openNow').addEventListener('click', () => { STATE.openNow = !STATE.openNow; STATE.shown = PAGE; apply(); });
-  $('#radius').addEventListener('change', (e) => { STATE.radius = Number(e.target.value); STATE.shown = PAGE; apply(); });
+  $('#minRating').addEventListener('change', (e) => { leavePlace(); STATE.minRating = Number(e.target.value); STATE.shown = PAGE; apply(); });
+  $('#openNow').addEventListener('click', () => { leavePlace(); STATE.openNow = !STATE.openNow; STATE.shown = PAGE; apply(); });
+  $('#radius').addEventListener('change', (e) => { if (STATE.near) leavePlace(); STATE.radius = Number(e.target.value); STATE.shown = PAGE; apply(); });
   $('#nearForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('#near').value.trim();
@@ -773,9 +800,10 @@ function wire() {
   $('#hereBtn').addEventListener('click', () => {
     if (!navigator.geolocation) { $('#nearStatus').textContent = 'This browser cannot share its location.'; return; }
     $('#nearStatus').textContent = 'Finding you…';
+    const mine = ++LOOKUP;
     navigator.geolocation.getCurrentPosition(
-      (pos) => { setNear(pos.coords.latitude, pos.coords.longitude, 'your location'); STATE.shown = PAGE; apply(); },
-      (err) => { $('#nearStatus').textContent = `Location unavailable (${err.message}).`; },
+      (pos) => { if (mine !== LOOKUP) return; leavePlace(); setNear(pos.coords.latitude, pos.coords.longitude, 'your location'); STATE.shown = PAGE; apply(); },
+      (err) => { if (mine === LOOKUP) $('#nearStatus').textContent = `Location unavailable (${err.message}).`; },
       { timeout: FETCH_TIMEOUT_MS, maximumAge: 300000 });
   });
   $('#nearClear').addEventListener('click', () => { clearNear(); apply(); });
@@ -786,8 +814,8 @@ function wire() {
     $('#filterBtn').setAttribute('aria-expanded', String(!panel.hidden));
   });
   $('#showMore').addEventListener('click', () => { STATE.shown += PAGE; apply(); });
-  $('#scopeAwards').addEventListener('click', () => { STATE.scope = 'awards'; STATE.shown = PAGE; apply(); });
-  $('#scopeAll').addEventListener('click', () => { STATE.scope = 'all'; STATE.shown = PAGE; apply(); });
+  $('#scopeAwards').addEventListener('click', () => { leavePlace(); STATE.scope = 'awards'; STATE.shown = PAGE; apply(); });
+  $('#scopeAll').addEventListener('click', () => { leavePlace(); STATE.scope = 'all'; STATE.shown = PAGE; apply(); });
   $('#viewList').addEventListener('click', () => setView('list'));
   $('#viewMap').addEventListener('click', () => setView('map'));
   $('#mapCardClose').addEventListener('click', hideDetail);
