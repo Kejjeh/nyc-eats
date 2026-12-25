@@ -90,7 +90,8 @@ def ask(text):
 CITY_HOODS = ["Battery Park City-Lower Manhattan", "Bedford", "Bushwick North", "Bushwick South", "Central Harlem North-Polo Grounds",
               "Central Harlem South", "Clinton", "Clinton Hill", "Co-Op City", "East Harlem North", "East Harlem South",
               "East New York", "East New York (Pennsylvania Ave)", "SoHo-TriBeCa-Civic Center-Little Italy",
-              "Stuyvesant Heights", "Upper West Side", "park-cemetery-etc-Queens"]
+              "Stuyvesant Heights", "Upper West Side", "park-cemetery-etc-Queens", "Lincoln Square", "Williamsburg",
+              "East Williamsburg", "North Side-South Side", "Lower East Side", "Chinatown", "Turtle Bay-East Midtown"]
 
 
 @pytest.mark.parametrize("text,hoods", [
@@ -103,7 +104,13 @@ CITY_HOODS = ["Battery Park City-Lower Manhattan", "Bedford", "Bushwick North", 
     ("clinton hill", ["Clinton Hill"]),
     ("bed-stuy", ["Bedford", "Stuyvesant Heights"]),
     ("fidi", ["Battery Park City-Lower Manhattan"]),
-    ("upper west side", ["Upper West Side"]),
+    # The city's area of that name is only part of what people mean by it.
+    ("upper west side", ["Upper West Side", "Lincoln Square"]),
+    ("williamsburg", ["Williamsburg", "East Williamsburg", "North Side-South Side"]),  # was 5 places of 280
+    ("east williamsburg", ["East Williamsburg"]),
+    ("LES", ["Lower East Side", "Chinatown"]),                                # Orchard Street is in "Chinatown"
+    ("chinatown", ["Chinatown"]),
+    ("midtown east", ["Turtle Bay-East Midtown"]),
     ("co-op city", ["Co-Op City"]),
 ])
 def test_ask_knows_neighborhoods_by_the_names_people_use(text, hoods):
@@ -125,11 +132,24 @@ def test_ask_queens_is_the_borough_not_its_parks():
     ("open at 7.30", 19 * 60 + 30, None),      # read as 7 PM, with "30" left over
     ("open at 4.30", 4 * 60 + 30, None),       # read as rated 4.3+
     ("sushi at 4.5", None, 4.5),
+    ("sushi at 7.30", 19 * 60 + 30, None),     # 7 PM, and "30" dropped
+    ("sushi around 11.45", 23 * 60 + 45, None),
 ])
 def test_ask_open_at_a_dotted_time(text, open_at, rating):
     a = ask(text)
     assert (a["openAt"], a["minRating"]) == (open_at, rating)
     assert "30" not in a["ignored"]
+
+
+@pytest.mark.parametrize("text,cuisines", [
+    ("steak", ["Steakhouse"]), ("burgers", ["Hamburger"]), ("korean bbq", ["Korean barbecue"]),
+    ("bbq", ["Barbecue", "Korean barbecue"]), ("korean", ["Korean"]),
+])
+def test_ask_knows_cuisines_by_the_words_people_use(text, cuisines):
+    """"steak" was "could not place": the city calls the cuisine Steakhouse."""
+    vocab = dict(VOCAB, cuisines=["Steakhouse", "Hamburger", "Barbecue", "Korean", "Korean barbecue"])
+    a = run(f"E.parseAsk({json.dumps(text)}, {json.dumps(vocab)})")
+    assert a["filters"] == {"cuisine": cuisines} and a["ignored"] == []
 
 
 def test_ask_the_example_from_the_brief():

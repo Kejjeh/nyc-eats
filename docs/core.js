@@ -116,16 +116,38 @@
     + 'tonight today please like').split(' '));
   const RATINGS = [4.2, 4.3, 4.4, 4.5, 4.6, 4.7];
 
-  /* What people call a neighborhood where the city's name for it differs. */
+  /* What people call a neighborhood where the city's name for it differs, or covers only part of it:
+     the city's "Williamsburg" is its south edge, and Orchard Street is in its "Chinatown". */
   const HOOD_ALIASES = [
     [["hell's kitchen", 'hells kitchen'], ['Clinton']],
     [['bed-stuy', 'bed stuy', 'bedford-stuyvesant', 'bedford stuyvesant'], ['Bedford', 'Stuyvesant Heights']],
     [['greenwich village'], ['West Village']],
-    [['les'], ['Lower East Side']],
+    [['les', 'lower east side'], ['Lower East Side', 'Chinatown']],
+    [['williamsburg'], ['Williamsburg', 'East Williamsburg', 'North Side-South Side']],
+    [['long island city', 'lic'], ['Queensbridge-Ravenswood-Long Island City', 'Hunters Point-Sunnyside-West Maspeth']],
+    [['upper east side', 'ues'], ['Upper East Side-Carnegie Hill', 'Lenox Hill-Roosevelt Island', 'Yorkville']],
+    [['upper west side', 'uws'], ['Upper West Side', 'Lincoln Square']],
+    [['midtown east'], ['Turtle Bay-East Midtown']],
+    [['midtown west', 'theater district', 'theatre district'], ['Midtown-Midtown South', 'Clinton']],
+    [['times square', 'koreatown', 'k-town', 'ktown'], ['Midtown-Midtown South']],
+    [['noho', 'meatpacking district', 'meatpacking'], ['West Village']],
+    [['ditmas park'], ['Flatbush']],
+    [['arthur avenue', 'arthur ave'], ['Belmont']],
     [['financial district', 'fidi'], ['Battery Park City-Lower Manhattan']],
     [['nolita'], ['SoHo-TriBeCa-Civic Center-Little Italy']],
     [['flatiron'], ['Hudson Yards-Chelsea-Flat Iron-Union Square']],
     [['downtown brooklyn'], ['DUMBO-Vinegar Hill-Downtown Brklyn-Boerum Hill']],
+  ];
+
+  /* What people type for a cuisine -> the cuisines the data names. */
+  const CUISINE_ALIASES = [
+    [['steak', 'steaks'], ['Steakhouse']],
+    [['burger', 'burgers'], ['Hamburger']],
+    [['bbq'], ['Barbecue', 'Korean barbecue']],
+    [['kbbq', 'korean bbq'], ['Korean barbecue']],
+    [['izakaya', 'izakayas'], ['Japanese Izakaya']],
+    [['wings'], ['Chicken Wings']],
+    [['noodles', 'noodle'], ['Chinese Noodle', 'Ramen']],
   ];
 
   /* Every name a neighborhood answers to -> the neighborhoods it means. The city joins several
@@ -183,7 +205,9 @@
        "around 8pm" is a time, not a place to look up. A time may be typed "4.30 pm" or
        "until 4.30", so those get their colon before the rating is read. */
     s = s.replace(/\b(\d{1,2})\.([0-5]\d)(?=\s*(?:am|pm)\b)/g, '$1:$2')
-      .replace(/\b(past|after|until|till|open at)\s+(\d{1,2})\.([0-5]\d)(?!\d)/g, '$1 $2:$3');
+      .replace(/\b(past|after|until|till|open at)\s+(\d{1,2})\.([0-5]\d)(?!\d)/g, '$1 $2:$3')
+      // No rating starts with 5 or more, so "at 7.30" can only be a time.
+      .replace(/\b(at|by|around)\s+([5-9]|1[0-2])\.([0-5]\d)(?!\d)/g, '$1 $2:$3');
     take(/\b(?:(?:rated|at least|at|above|over)\s+)*(4\.\d)\d*(?!\d*\s*(?:am|pm)\b)\s*\+?(?:\s*(?:stars?|rating|or (?:better|higher|more)|and up)\b)?/, (_, r) => {
       const n = Number(r);
       out.minRating = RATINGS.reduce((best, x) => (x <= n + 1e-9 ? x : best), RATINGS[0]);
@@ -219,6 +243,10 @@
     for (const c of vocab.cuisines || []) {
       names.push([fold(c), 'cuisine', [c]]);
       names.push([fold(c) + 's', 'cuisine', [c]]); // "steakhouses", "tapas" stays as is
+    }
+    for (const [said, meant] of CUISINE_ALIASES) {
+      const known = meant.filter((c) => (vocab.cuisines || []).includes(c));
+      if (known.length) for (const name of said) names.push([name, 'cuisine', known]);
     }
     names.sort((a, b) => b[0].length - a[0].length);
     for (const [name, key, values] of names) {

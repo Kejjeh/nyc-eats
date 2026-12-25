@@ -12,6 +12,15 @@
 .nearStatus { margin: 6px 0 0; color: var(--ink-2); font-size: .85rem; min-height: 1em; }
 .nearStatus:empty { display: none; }
 
+/* On a phone the whole header is about half the screen, so where it wraps only its last row, Search and
+   Filters, stays pinned: app.js sets --above to the height of what comes before it. */
+@media (max-width: 900px) { .controls { top: calc(-1 * var(--above, 0px)); } }
+@media (max-width: 640px) {
+  .searchRow.pinRow { flex-wrap: nowrap; }
+  .pinRow .search { flex: 1 1 auto; }
+  .eatsRow .sortSel { flex: 1 1 100%; }
+}
+
 .pill.cat   { background: var(--value-sub); color: var(--value); border-color: var(--value); }
 .pill.price { color: var(--ink-2); background: var(--surface-2); }
 .pill.open  { color: var(--value); background: transparent; border-color: var(--value); }

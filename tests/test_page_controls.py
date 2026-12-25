@@ -22,7 +22,7 @@ LINKED = "ChIJ_linked_1"
 DOM = r"""
 class El {
   constructor(tag) { this.tagName = tag.toUpperCase(); this.children = []; this.listeners = {}; this.dataset = {};
-    this.style = {}; this.hidden = false; this.value = ''; this._text = ''; this.options = [];
+    this.style = { setProperty() {} }; this.hidden = false; this.value = ''; this._text = ''; this.options = [];
     this.classList = { toggle() {}, add() {}, remove() {} }; }
   get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); }
   set textContent(t) { this._text = String(t); this.children = []; }
@@ -46,6 +46,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.location = { hash: HASH, pathname: '/', search: '' };
 globalThis.history = { replaceState: (a, b, url) => { location.hash = url.startsWith('#') ? url : ''; } };
 globalThis.addEventListener = () => {};
+globalThis.ResizeObserver = class { observe() {} };
 get('sort').options = ['score', 'distance', 'name'].map((value) => ({ value }));
 get('minRating').options = ['4.2', '4.5', '4.7'].map((value) => ({ value }));
 get('radius').options = ['1', '0'].map((value) => ({ value }));
