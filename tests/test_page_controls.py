@@ -3,6 +3,7 @@
 Two bugs these prevent (found 2026-12-24):
 - After a #place= link from another of the owner's sites opened one restaurant, the search box, the
   quick views, the rating, Open now, an address and Everything all left that one restaurant showing.
+- Beside a linked restaurant, the filters were counted over that one place (2026-12-25).
 - Ask with an address the lookup could not find said "Showing: Italian" over the old, unfiltered list.
 """
 import json
@@ -160,3 +161,14 @@ def test_every_filter_box_has_its_own_id():
       ROWS.forEach((r, i) => { r.price = i + 1; });
       ROWS[0].awards = ['Michelin ★★ 2025']; ROWS[1].awards = ['Michelin ★★★ 2025'];""")
     assert len(ids) >= 10 and back == list(range(len(ids)))
+
+
+def test_a_filter_beside_a_linked_restaurant_counts_what_it_would_show():
+    """Bug this prevents (found 2026-12-25): opened by a link, the filters were counted over that one
+    restaurant, so most groups vanished and the rest promised 1 where ticking the box showed more."""
+    steps = """
+      const box = (name) => get('facets').children.flatMap((g) => g.children).find((l) => l.children[1] && l.children[1].textContent === name);
+      const italian = box('Italian'); const promised = italian && italian.children[2].textContent;
+      if (italian) { italian.children[0].checked = true; italian.children[0].fire('change'); await settle(); }
+      return [promised, names()];"""
+    assert page(steps, f"#place={LINKED}") == ["2", ["Bronx Table", "Trattoria"]]
