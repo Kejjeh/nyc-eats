@@ -36,6 +36,8 @@ jobs:
       - run: pip install -r requirements.txt
       - name: What to do today
         id: today
+        env:
+          GOOGLE_KEY_SET: ${{ secrets.GOOGLE_PLACES_KEY != '' }}   # whether it exists, never the key
         run: python -m nyceats today ${{ github.event_name != 'schedule' && '--force' || '' }} | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         if: steps.today.outputs.run == 'true'
@@ -49,7 +51,7 @@ jobs:
         run: |
           python -m nyceats spine | tee spine.log
           python -m nyceats seed | tee seed.log
-      # The only step that sees the key. A problem here never stops the free part: it is shown at the end.
+      # The only step that sees the key. It runs once per Pacific day: a second run that day sends nothing. A problem here never stops the free part: it is shown at the end.
       - name: Google, if the owner allowed this month
         id: google
         if: steps.today.outputs.run == 'true' && github.ref == 'refs/heads/main'

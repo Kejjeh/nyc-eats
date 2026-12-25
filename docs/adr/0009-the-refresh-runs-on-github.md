@@ -18,7 +18,10 @@ again after January 31.
 3. **At most 30 calls a day to each endpoint** (Place Details, Nearby Search, Text Search). The owner sets the
    same number as a daily quota in Google's console, so Google refuses more whoever asks, the PC included.
    31 days of 30 is 930, under the ledger's 950 and Google's free 1,000. That is why it runs daily in
-   January and only on Mondays otherwise.
+   January and only on Mondays otherwise. The limit is checked before every request and counts failed ones. A
+   run belongs to the Pacific day it began on and stops two minutes before that day ends. Before its first call
+   it writes the day to `google_day.json` on branch `quota-ledger`, and a later run that day sends nothing. A
+   run that fails therefore costs the rest of its day, never extra calls.
 4. The key is the Actions secret `GOOGLE_PLACES_KEY`. Only the Google step sees it, and it runs on `main` only.
    Without it nothing is sent and the free part still runs. The step first reads the published shared ledger,
    and sends nothing if it can't.
