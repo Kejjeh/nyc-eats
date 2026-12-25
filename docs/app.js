@@ -791,7 +791,7 @@ function wire() {
   $('#sort').addEventListener('change', (e) => { STATE.sort = e.target.value; apply(); });
   $('#minRating').addEventListener('change', (e) => { leavePlace(); STATE.minRating = Number(e.target.value); STATE.shown = PAGE; apply(); });
   $('#openNow').addEventListener('click', () => { leavePlace(); STATE.openNow = !STATE.openNow; STATE.shown = PAGE; apply(); });
-  $('#radius').addEventListener('change', (e) => { leavePlace(); STATE.radius = Number(e.target.value); STATE.shown = PAGE; apply(); });
+  $('#radius').addEventListener('change', (e) => { if (STATE.near) leavePlace(); STATE.radius = Number(e.target.value); STATE.shown = PAGE; apply(); });
   $('#nearForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('#near').value.trim();

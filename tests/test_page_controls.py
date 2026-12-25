@@ -110,9 +110,10 @@ def test_every_control_works_from_a_linked_restaurant(control, shown):
     assert "place=" not in hash_
 
 
-def test_sorting_keeps_the_linked_restaurant():
-    # Sorting narrows nothing, so it does not ask to leave the restaurant.
-    assert page("set('sort', 'name', 'change'); return names();", f"#place={LINKED}") == ["Linked Room"]
+@pytest.mark.parametrize("control", ["set('sort', 'name', 'change')", "set('radius', '0', 'change')"])
+def test_a_control_that_narrows_nothing_keeps_the_linked_restaurant(control):
+    # Sorting never narrows the list, and a distance does not until there is an address.
+    assert page(f"{control}; return names();", f"#place={LINKED}") == ["Linked Room"]
 
 
 @pytest.mark.parametrize("place", ["nowhere at all", "offline"])
