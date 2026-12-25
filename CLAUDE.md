@@ -79,12 +79,24 @@ Set `PYTHONUTF8=1` on Windows when printing names (macrons, accents).
 - **Do not read into context:** `docs/data/restaurants.json`, `docs/data/page.json`, `data/places.json`, `data/city/dohmh.json`,
   `data/seed/rw_roster.json`, `docs/data/boroughs.json`, `docs/data/subway.json`, `docs/vendor/`. Use `python -c` one-liners.
 
+## Check your work end to end
+
+Run the `verify` skill first (`node .claude/skills/verify/verify.mjs`, ~3 s, offline): it opens the real pages and uses them. Expect `VERIFY PASSED`. What to build, how it should look and what is worth protecting: `.claude/principles/PRODUCT.md`, `DESIGN.md`, `SECURITY.md`. They are kept out of `docs/` because GitHub Pages publishes that folder.
+
 ## Before you finish any task
 
 1. `python -m pytest tests -q` → `327 passed` (more if you added tests). CI runs the same on push and PR.
 2. `python -m nyceats build` → exits 0; `restaurants` did not drop unless you meant it (9,588 on 2026-11-10,
    after the November fill searches); check `left_out` and `neighborhood_match` in the printed meta.
 3. `git diff --stat` → only files you meant to change. A changed page file has its `?v=` bumped.
+
+## Lessons from past mistakes
+
+When a review finds a mistake that could happen again, the fix PR adds a test for it. If a test can't catch it, the PR adds one line here instead. Keep this list short. Drop a line only when a test would catch the mistake anywhere it could happen again.
+
+- A control that narrows the list must also leave a linked restaurant (`#place=`), or it seems to do nothing (#37).
+- A changed page file needs its `?v=` bumped in every page that loads it, or returning visitors run old code with new (#33).
+- Leaflet's layers go up to z-index 1000. Anything that must sit above the map needs the map kept in its own stacking context (#42).
 
 ## Model routing
 
