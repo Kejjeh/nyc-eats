@@ -17,7 +17,7 @@ Lines marked **(inferred)** were read from the code, not from anything the owner
 
 ## Look
 
-- Paper and petrol teal. Red marks warnings, Michelin honors and the address you searched near. Green marks value. Neither is decoration.
+- Paper and petrol teal. Red marks places closed for good, Michelin honors and the address you searched near. Green marks open now, new openings, and category and Restaurant Week tags. Neither is decoration.
 - State shows in form and words, not colour alone.
 - System fonts only, so nothing flashes while loading.
 - Light and dark both work, and the visitor's own choice beats the device's.
