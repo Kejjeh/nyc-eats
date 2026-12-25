@@ -12,7 +12,7 @@ A public page of public restaurant facts, with no login and no server. The real 
 
 | What | Where it lives | Rule |
 |---|---|---|
-| The Google Places key | Environment, or a gitignored `config.py` | Never in the repo, a log or a chat. CI fails if one is tracked |
+| The Google Places key | Environment, a gitignored `config.py`, or the Actions secret that only the Google step of `refresh.yml` sees (ADR 0009) | Never in the repo, a log or a chat. CI fails if one is tracked |
 | The free allowance | `data/quota_ledger.json` and a copy outside the repo | Counted before each call, and never lowered. No path to Google around the ledger |
 | `NYC_GOOGLE_LEDGER_TOKEN` | Environment on the owner's computer | Can write to this repo. Never printed. **(inferred)** |
 | What visitors type or save | Their own browser | Two things leave the page: an address lookup, to the city's address service, and the map area on show, to OpenStreetMap or Google |
@@ -39,7 +39,7 @@ Don't add warnings or checks for these.
 - **The content policy in a page:** does it allow a new outside address? Say why in the PR.
 - **`ledger.py`, `places_api.py`, `google_ledger.py`:** can any call be sent before it is counted? Do the four copies of the shared file still match?
 - **`menus.py`:** do the time and size limits still hold?
-- **`.github/workflows/`:** does it need more than `contents: read`? Does any step gain a key?
+- **`.github/workflows/`:** does it need more than `contents: read`? Only `refresh.yml` does, to publish. Does any step besides its Google step gain a key?
 - **Anything committed:** does it hold a home address, a real name or a key?
 
 ## If the Places key leaks
