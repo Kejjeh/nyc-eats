@@ -8,6 +8,8 @@
                           read restaurants' own websites for tasting/omakase/prix-fixe evidence (free, network);
                           --upgrade re-reads sites read before the crawl read PDF menus
   monthly [--live]        spine, seed, every pool up to the cap, menus, build. Dry without --live
+  today [--force]         what GitHub's scheduled refresh does today, as GITHUB_OUTPUT lines (offline)
+  google-today            today's few scheduled Google calls, if the owner allowed this month (daily.py)
   build                   merge everything into docs/data/restaurants.json (offline)
   page                    repack docs/data/restaurants.json into docs/data/page.json (offline; `build` does it too)
 """
@@ -36,6 +38,9 @@ def main(argv=None) -> int:
     p_menu.add_argument("--upgrade", action="store_true", help="re-read sites read before PDF menus were read")
     p_month = sub.add_parser("monthly")
     p_month.add_argument("--live", action="store_true", help="spend this month's free Google allowance")
+    p_today = sub.add_parser("today")
+    p_today.add_argument("--force", action="store_true", help="run whatever day it is")
+    sub.add_parser("google-today")
     sub.add_parser("build")
     sub.add_parser("page")
     a = ap.parse_args(argv)
@@ -61,6 +66,17 @@ def main(argv=None) -> int:
         print(json.dumps(crawl(a.limit, everything=a.all, upgrade=a.upgrade), indent=1))
     elif a.cmd == "monthly":
         print(json.dumps(monthly(a.live), indent=1))
+    elif a.cmd == "today":
+        from datetime import datetime, timezone
+
+        from .daily import todays_run
+        for k, v in todays_run(datetime.now(timezone.utc), a.force).items():
+            print(f"{k}={json.dumps(v)}")
+    elif a.cmd == "google-today":
+        from .daily import google_step
+        out = google_step()
+        print(json.dumps(out, indent=1))
+        return 1 if "error" in out else 0
     elif a.cmd == "page":
         from . import pagefile, paths
         from .jsonio import read_json

@@ -157,8 +157,10 @@ def refresh(session=None) -> dict:
     if missing:
         raise RuntimeError(f"NTA codes with no name: {missing}. The NTA table changed; check NTA_URL.")
     old = read_json(paths.SPINE, default=[])
-    if old and len(spine) < 0.8 * len(old):
-        raise RuntimeError(f"spine shrank from {len(old)} to {len(spine)} rows; refusing to overwrite. "
+    # A fresh clone has no spine file (it is not committed); the last published build says how big it was.
+    before = len(old) or read_json(paths.SITE_DATA, default={"meta": {}})["meta"].get("spine_restaurants", 0)
+    if len(spine) < 0.8 * before:
+        raise RuntimeError(f"spine shrank from {before} to {len(spine)} rows; refusing to overwrite. "
                            "An upstream outage looks like a city that lost a fifth of its restaurants.")
     write_json(paths.SPINE, spine, compact_rows=True)
     write_json(paths.NTA_NAMES, names, compact_rows=True)

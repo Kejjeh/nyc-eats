@@ -33,19 +33,12 @@ The map also has a Free map / Google / Side by side switch while the owner compa
 
 ## Next
 
-1. **Monthly refresh, 1st of each month, 9 AM.** This is a scheduled task on the owner's PC: "NYC Eats
-   monthly refresh". It runs `python -m nyceats monthly --live`, opens a data PR and does **not** merge
-   it. The owner reviews and merges. It does not run live in February or March until the
-   shared-allowance check below is done. What December 1 will spend (dry run, 2026-11-10):
-   - **details:** the 30 roster places still without Google details;
-   - **nearby:** 950 of the 2,363 nearby searches still to run (split cells; a search that comes back
-     full adds four more), so the grid takes about three months to finish;
-   - **themed / fill (text searches):** the 56 themed searches re-ran on 2026-11-10 with the corrected
-     rating filter (ADR 0002 amendment), so none is due until 2026-12-08. 948 of November's 950 text
-     searches are spent. December takes the 150 fill squares still due (up to 450 calls), as long as
-     their nearby quarters have not run first.
-   The end-to-end chain (spine, seed, dry run, build, menus, build) was run without Google on 2026-11-10:
-   exit 0, 6,433 restaurants, and only files the task is allowed to commit changed.
+1. **The refresh runs on GitHub** (`.github/workflows/refresh.yml`, ADR 0009): Mondays, and every day in January
+   2027, when it may also make 30 Google calls a day per endpoint. It publishes by itself when the tests and
+   size guards pass. The Google part needs the owner's three steps: a daily quota of 30 on Place Details, Nearby
+   Search and Text Search in Google's console, the PC task "NYC Eats monthly refresh" off, then the Actions
+   secret `GOOGLE_PLACES_KEY`. **After January 31 ask the owner again**; only they add a month to
+   `daily.GOOGLE_MONTHS`.
 2. **Openings and closings (2026-12-08, ADR 0007).** Page `docs/changes.html`, feed `docs/data/changes.json`,
    built by `build` from refresh snapshots in `data/changes/`. No Google calls. The November snapshot is the
    baseline: its 111 closed places show with no open date. The first real diff comes with December's
@@ -78,7 +71,7 @@ Issue #4 was ruled on 2026-11-10 ("Yes, all five"):
 5. Price as evidence: counts for fine dining always, and for tasting / prix fixe / omakase only when the
    restaurant's own site could not be read (ADR 0003 second follow-up). PDF menus are read first.
 
-No owner decision is open.
+Open: whether Google stays on after January 31, 2027 (ADR 0009).
 
 Also: **shared place_ids in the roster.** 25 place_ids carry two roster rows in nyc-restaurants. Most
 are one room named twice; a few are two businesses (Contra / Bar Contra). They are merged here; the

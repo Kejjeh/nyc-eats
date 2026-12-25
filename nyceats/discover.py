@@ -163,6 +163,7 @@ def run_item(client: Client, it: dict, places: dict, now: str) -> dict:
 # A details lookup Google answers with one of these is about that one place (an ID gone stale, a
 # listing removed): record it and move on. Any other error (403 key, 429 quota, 5xx) would fail
 # every item the same way, so it stops the run.
+# Google also answers 400 to a bad key ("API key not valid"), which is about every item.
 ITEM_ERRORS = {400, 404}
 
 
@@ -185,7 +186,7 @@ def run_live(max_calls: int, *, client: Client | None = None, ledger: Ledger | N
             except QuotaExhausted as e:
                 stopped = str(e)
             except PlacesError as e:
-                if it["pool"] == "details" and e.status in ITEM_ERRORS:
+                if it["pool"] == "details" and e.status in ITEM_ERRORS and "API key" not in str(e):
                     out = {"ran_at": now_iso(), "calls": 1, "results": 0, "new": 0, "failed": str(e)[:200]}
                     summary["failed items"] += 1
                 else:

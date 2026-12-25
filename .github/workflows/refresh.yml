@@ -1,0 +1,97 @@
+name: Refresh
+
+# The guide's refresh, without the owner's PC (ADR 0009). Free, except that in January 2027 it may
+# make up to 30 Google calls a day per endpoint, inside Google's free allowance; nyceats/daily.py
+# decides that, and sends nothing without the GOOGLE_PLACES_KEY secret. Every day while Google is
+# on, otherwise Mondays. It publishes only when the tests and the size guards pass.
+on:
+  schedule:
+    - cron: '23 10 * * *'   # 5:23 AM New York (winter); Google's day starts at 08:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # the commit, and the published Google ledger (branch quota-ledger)
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash   # bash -eo pipefail: a failed command fails its step despite the tee
+    env:
+      NYC_RESTAURANTS_DB: ${{ github.workspace }}/nyc-restaurants/data/processed/restaurant_week.sqlite
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false   # the menu crawl reads strangers' pages; only the last step may push
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: What to do today
+        id: today
+        env:
+          GOOGLE_KEY_SET: ${{ secrets.GOOGLE_PLACES_KEY != '' }}   # whether it exists, never the key
+        run: python -m nyceats today ${{ github.event_name != 'schedule' && '--force' || '' }} | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        if: steps.today.outputs.run == 'true'
+        with:
+          repository: Kejjeh/nyc-restaurants
+          path: nyc-restaurants
+          sparse-checkout: data/processed
+          persist-credentials: false
+      - name: City records and the award roster
+        if: steps.today.outputs.run == 'true'
+        run: |
+          python -m nyceats spine | tee spine.log
+          python -m nyceats seed | tee seed.log
+      # The only step that sees the key. It runs once per Pacific day: a second run that day sends nothing. A problem here never stops the free part: it is shown at the end.
+      - name: Google, if the owner allowed this month
+        id: google
+        if: steps.today.outputs.run == 'true' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GOOGLE_PLACES_KEY: ${{ secrets.GOOGLE_PLACES_KEY }}
+          NYC_GOOGLE_LEDGER_TOKEN: ${{ github.token }}
+        run: python -m nyceats google-today | tee google.log
+      - name: Build, read restaurants' own sites, build again
+        if: steps.today.outputs.run == 'true'
+        run: |
+          python -m nyceats build > /dev/null
+          python -m nyceats menus -n ${{ steps.today.outputs.menus }} | tee menus.log
+          python -m nyceats build | tee build.log
+      - uses: actions/setup-node@v5
+        if: steps.today.outputs.run == 'true'
+        with:
+          node-version: '24'
+      - name: Tests on the new data
+        if: steps.today.outputs.run == 'true'
+        run: python -m pytest tests -q
+      - name: Summary
+        if: always() && steps.today.outputs.run == 'true'
+        run: |
+          for f in google seed spine menus build; do
+            [ -f $f.log ] || continue
+            printf '### %s\n```json\n' $f; cat $f.log; printf '```\n'
+          done >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish
+        if: steps.today.outputs.run == 'true' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898333+github-actions[bot]@users.noreply.github.com'
+          git add data docs/data
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git commit -qm "Refresh the guide ($(date -u +%F))"
+          remote="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push "$remote" HEAD:main || { git pull --rebase "$remote" main && git push "$remote" HEAD:main; }
+      - name: Google needs a look
+        if: steps.google.outcome == 'failure'
+        run: echo "::error::The free part was published. The Google step failed, see its log."; exit 1

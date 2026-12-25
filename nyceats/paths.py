@@ -1,4 +1,5 @@
 """Where every input and output lives. One place, so a test can point the whole package elsewhere."""
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,4 +24,6 @@ PAGE_DATA = ROOT / "docs" / "data" / "page.json"  # SITE_DATA packed for the pag
 # The nyc-restaurants checkout the seed is read from. Read-only: opened with mode=ro.
 # Where the Google key is read from when neither the env var nor ./config.py has one (keys.py).
 OMAKASE_CONFIG = ROOT.parent / "Omakase" / "scripts" / "config.py"
-RW_DB = ROOT.parent / "NYC Restaurant Week" / "data" / "processed" / "restaurant_week.sqlite"
+# Env NYC_RESTAURANTS_DB points at the file elsewhere (the GitHub refresh checks that repo out).
+RW_DB = Path(os.environ.get("NYC_RESTAURANTS_DB")
+             or ROOT.parent / "NYC Restaurant Week" / "data" / "processed" / "restaurant_week.sqlite")

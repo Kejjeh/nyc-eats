@@ -116,7 +116,7 @@ class PlacesError(RuntimeError):
 class Client:
     """Every request passes the ledger first. There is no code path to Google that skips it."""
 
-    def __init__(self, key: str, ledger: Ledger, *, session=None, pause: float = 0.2):
+    def __init__(self, key: str, ledger: Ledger, *, session=None, pause: float = 0.2, gate=None):
         if not key:
             raise ValueError("no Google API key")
         import requests
@@ -124,9 +124,12 @@ class Client:
         self.ledger = ledger
         self.session = session or requests.Session()
         self.pause = pause
+        self.gate = gate  # called with the endpoint before every request; raises to refuse it (daily.DayGate)
         self.calls = 0
 
     def _send(self, method: str, endpoint: str, url: str, mask: str, body: dict | None = None) -> dict:
+        if self.gate:
+            self.gate(endpoint)
         self.ledger.reserve(sku_for(endpoint, mask))  # raises QuotaExhausted before anything is sent
         self.calls += 1
         r = self.session.request(method, url, json=body, timeout=30,
