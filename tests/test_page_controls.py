@@ -132,6 +132,14 @@ def test_ask_near_a_known_place():
     assert names == ["Trattoria"] and status == "Showing: Italian · near “union square”."
 
 
+def test_ask_does_not_keep_the_last_question_s_rating():
+    """After "Italian at 4.7 rating", "Thai" still showed only 4.7 and up, and nothing said so."""
+    first, second, hash_ = page("ask('Italian at 4.7 rating'); await settle(); const one = get('minRating').value;"
+                                " ask('Thai'); await settle(); return [one, get('minRating').value, location.hash];")
+    assert (first, second) == ("4.7", "4.5")
+    assert "min=" not in hash_
+
+
 def test_a_slow_lookup_does_not_undo_a_later_question():
     assert page("waiting['union square'] = null; ask('Italian near Union Square'); await settle();"
                 " ask('Italian near Bronx'); await settle(); waiting['union square'](); await settle();"

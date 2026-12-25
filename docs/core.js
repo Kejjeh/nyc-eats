@@ -142,7 +142,10 @@
     };
 
     /* Ratings, prices and times come first: "at 4.5" is a rating, not 4 o'clock, and
-       "around 8pm" is a time, not a place to look up. */
+       "around 8pm" is a time, not a place to look up. A time may be typed "4.30 pm" or
+       "until 4.30", so those get their colon before the rating is read. */
+    s = s.replace(/\b(\d{1,2})\.([0-5]\d)(?=\s*(?:am|pm)\b)/g, '$1:$2')
+      .replace(/\b(past|after|until|till)\s+(\d{1,2})\.([0-5]\d)(?!\d)/g, '$1 $2:$3');
     take(/\b(?:(?:rated|at least|at|above|over)\s+)*(4\.\d)\d*(?!\d*\s*(?:am|pm)\b)\s*\+?(?:\s*(?:stars?|rating|or (?:better|higher|more)|and up)\b)?/, (_, r) => {
       const n = Number(r);
       out.minRating = RATINGS.reduce((best, x) => (x <= n + 1e-9 ? x : best), RATINGS[0]);
@@ -162,14 +165,12 @@
     take(/\b(?:open )?(?:around|by)\s+(\d{1,2})(?:(?::(\d\d))?\s*(am|pm)\b|:(\d\d)\b|(?=\s*(?:[,;]|$)|\s+(?:tonight|today|in|near|on|at|for|with|and|or|that|open|rated)\b))/,
       (_, h, m, ap, m2) => { out.openAt = clock(h, m || m2, ap); }, ' ; ');
     take(/\b(?:open )?late(?: night)?\b|\blate-night\b/, () => { if (out.openAt == null) out.openAt = 23 * 60; }, ' ; ');
-    take(/\b(near|close to|around|by)\s+([^,;]+?)(?=,|;|\s+(?:open|that|with|rated|under|for|and|serving|which|tonight|today)\b|\s*$)/,
-      (_, word, place) => {
-        const at = place.trim();
-        /* The address lookup knows street addresses, not the visitor: it would answer "me" with
-           some other place. The page's Here button does this. */
-        if (/^(?:me|us|here|by|my\b.*)$/.test(at)) out.ignored.push(`${word} ${at}`);
-        else out.near = at || null;
-      });
+    /* The address lookup knows street addresses, not the visitor: it would answer "me" with some
+       other place. The page's Here button does this. What follows ("near me in SoHo") is still read. */
+    take(/\b(?:near|close to|around|by)\s+(?:(?:me|us|here)(?=[\s,;]|$)|by(?=\s*(?:[,;]|$))|my\b[^,;]*?(?=,|;|\s+(?:in|open|that|with|rated|under|for|and|serving|which|tonight|today)\b|\s*$))/,
+      (said) => { out.ignored.push(said.trim()); }, ' ; ');
+    take(/\b(?:near|close to|around|by)\s+([^,;]+?)(?=,|;|\s+(?:open|that|with|rated|under|for|and|serving|which|tonight|today)\b|\s*$)/,
+      (_, place) => { out.near = place.trim() || null; });
     for (const [re, key, values] of ASK_PHRASES) take(new RegExp(re.source, 'g'), () => add(key, values));
 
     /* Places and cuisines from the data itself, longest name first so "Upper East Side"
