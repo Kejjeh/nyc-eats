@@ -85,6 +85,26 @@ def test_shared_phone_prefers_the_branch_in_this_zip():
     assert rec["camis"] == "1"
 
 
+def _permit(camis, name, last_inspected):
+    return {"camis": camis, "dba": name, "boro": "Manhattan", "building": "55", "street": "WATER STREET",
+            "zipcode": "10041", "phone": "2125550100", "nta": "MN25", "last_inspected": last_inspected}
+
+
+def test_shared_phone_prefers_the_current_permit():
+    """A renewed restaurant showed its old permit's grade: two permits tied on phone and building,
+    and the lowest camis won."""
+    rows = [_permit("10", "SEAMORES", "2025-07-01"), _permit("11", "SEAMORES", "2026-10-01")]
+    for r in (rows, rows[::-1]):
+        rec, how = SpineIndex(parse_rows(r)).match("Seamore's", "(212) 555-0100", "10041", "55 Water St, NY 10041")
+        assert (rec["camis"], how) == ("11", "phone")
+
+
+def test_shared_phone_prefers_the_closest_name_over_the_newest_permit():
+    """Food hall stalls share a phone and a building: the stall's own record, not whichever was inspected last."""
+    rows = [_permit("10", "SEAMORES", "2025-07-01"), _permit("12", "BURGER STALL", "2026-10-01")]
+    rec, _ = SpineIndex(parse_rows(rows)).match("Seamore's", "(212) 555-0100", "10041", "55 Water St, NY 10041")
+    assert rec["camis"] == "10"
+
 
 def test_latest_graded_inspection_wins_and_pending_letters_are_not_grades():
     from nyceats.spine import latest_grades
