@@ -86,6 +86,52 @@ def ask(text):
     return run(f"E.parseAsk({json.dumps(text)}, {json.dumps(VOCAB)})")
 
 
+# The city's own neighborhood names, as docs/data/restaurants.json has them.
+CITY_HOODS = ["Battery Park City-Lower Manhattan", "Bedford", "Bushwick North", "Bushwick South", "Central Harlem North-Polo Grounds",
+              "Central Harlem South", "Clinton", "Clinton Hill", "Co-Op City", "East Harlem North", "East Harlem South",
+              "East New York", "East New York (Pennsylvania Ave)", "SoHo-TriBeCa-Civic Center-Little Italy",
+              "Stuyvesant Heights", "Upper West Side", "park-cemetery-etc-Queens"]
+
+
+@pytest.mark.parametrize("text,hoods", [
+    ("thai in SoHo", ["SoHo-TriBeCa-Civic Center-Little Italy"]),            # was "could not place: soho"
+    ("harlem", ["Central Harlem North-Polo Grounds", "Central Harlem South"]),
+    ("east harlem", ["East Harlem North", "East Harlem South"]),
+    ("pizza in Bushwick", ["Bushwick North", "Bushwick South"]),
+    ("east new york", ["East New York", "East New York (Pennsylvania Ave)"]),
+    ("Hell\u2019s Kitchen thai", ["Clinton"]),
+    ("clinton hill", ["Clinton Hill"]),
+    ("bed-stuy", ["Bedford", "Stuyvesant Heights"]),
+    ("fidi", ["Battery Park City-Lower Manhattan"]),
+    ("upper west side", ["Upper West Side"]),
+    ("co-op city", ["Co-Op City"]),
+])
+def test_ask_knows_neighborhoods_by_the_names_people_use(text, hoods):
+    """Ask answered "could not place" to SoHo, Harlem and Bushwick: the city joins and splits
+    neighborhoods, and only parts of five letters or more were known."""
+    vocab = dict(VOCAB, neighborhoods=CITY_HOODS)
+    a = run(f"E.parseAsk({json.dumps(text)}, {json.dumps(vocab)})")
+    assert a["filters"]["neighborhood"] == hoods
+    assert a["ignored"] == []
+
+
+def test_ask_queens_is_the_borough_not_its_parks():
+    vocab = dict(VOCAB, neighborhoods=CITY_HOODS)
+    a = run(f"E.parseAsk('thai in queens', {json.dumps(vocab)})")
+    assert a["filters"] == {"borough": ["Queens"], "cuisine": ["Thai"]}
+
+
+@pytest.mark.parametrize("text,open_at,rating", [
+    ("open at 7.30", 19 * 60 + 30, None),      # read as 7 PM, with "30" left over
+    ("open at 4.30", 4 * 60 + 30, None),       # read as rated 4.3+
+    ("sushi at 4.5", None, 4.5),
+])
+def test_ask_open_at_a_dotted_time(text, open_at, rating):
+    a = ask(text)
+    assert (a["openAt"], a["minRating"]) == (open_at, rating)
+    assert "30" not in a["ignored"]
+
+
 def test_ask_the_example_from_the_brief():
     a = ask("Italian, $$, open past 10, near Union Square")
     assert a["filters"] == {"price": ["$$"], "cuisine": ["Italian"]}

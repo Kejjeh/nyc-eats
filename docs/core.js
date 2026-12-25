@@ -116,6 +116,44 @@
     + 'tonight today please like').split(' '));
   const RATINGS = [4.2, 4.3, 4.4, 4.5, 4.6, 4.7];
 
+  /* What people call a neighborhood where the city's name for it differs. */
+  const HOOD_ALIASES = [
+    [["hell's kitchen", 'hells kitchen'], ['Clinton']],
+    [['bed-stuy', 'bed stuy', 'bedford-stuyvesant', 'bedford stuyvesant'], ['Bedford', 'Stuyvesant Heights']],
+    [['greenwich village'], ['West Village']],
+    [['les'], ['Lower East Side']],
+    [['financial district', 'fidi'], ['Battery Park City-Lower Manhattan']],
+    [['nolita'], ['SoHo-TriBeCa-Civic Center-Little Italy']],
+    [['flatiron'], ['Hudson Yards-Chelsea-Flat Iron-Union Square']],
+    [['downtown brooklyn'], ['DUMBO-Vinegar Hill-Downtown Brklyn-Boerum Hill']],
+  ];
+
+  /* Every name a neighborhood answers to -> the neighborhoods it means. The city joins several
+     ("SoHo-TriBeCa-...") and splits others ("Bushwick North", "Bushwick South"), so each part counts,
+     with and without its compass word, and a name two of them share means both. */
+  function hoodNames(neighborhoods) {
+    const names = new Map();
+    const put = (name, n) => {
+      const k = fold(name);
+      if (!names.has(k)) names.set(k, []);
+      if (!names.get(k).includes(n)) names.get(k).push(n);
+    };
+    for (const n of neighborhoods) {
+      put(n, n);
+      if (/^park-cemetery/.test(n)) continue; // "park-cemetery-etc-Queens" is not a name anyone asks for
+      for (const part of String(n).split(/-(?=\S)/)) {
+        // Shorter pieces are not names: the "Co" of "Co-Op City".
+        for (const name of [part, part.replace(/\s*\(.*\)$/, ''), part.replace(/^Central | (?:North|South|East|West)$/g, '')]) {
+          if (name.length >= 4) put(name, n);
+        }
+      }
+    }
+    for (const [said, hoods] of HOOD_ALIASES) {
+      for (const n of hoods) if (neighborhoods.includes(n)) for (const name of said) put(name, n);
+    }
+    return names;
+  }
+
   const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   /* Clock words -> minute of the day. "10" alone means 10 PM (a dinner guide); 1-4 mean after midnight. */
   function clock(h, m, ampm) {
@@ -145,7 +183,7 @@
        "around 8pm" is a time, not a place to look up. A time may be typed "4.30 pm" or
        "until 4.30", so those get their colon before the rating is read. */
     s = s.replace(/\b(\d{1,2})\.([0-5]\d)(?=\s*(?:am|pm)\b)/g, '$1:$2')
-      .replace(/\b(past|after|until|till)\s+(\d{1,2})\.([0-5]\d)(?!\d)/g, '$1 $2:$3');
+      .replace(/\b(past|after|until|till|open at)\s+(\d{1,2})\.([0-5]\d)(?!\d)/g, '$1 $2:$3');
     take(/\b(?:(?:rated|at least|at|above|over)\s+)*(4\.\d)\d*(?!\d*\s*(?:am|pm)\b)\s*\+?(?:\s*(?:stars?|rating|or (?:better|higher|more)|and up)\b)?/, (_, r) => {
       const n = Number(r);
       out.minRating = RATINGS.reduce((best, x) => (x <= n + 1e-9 ? x : best), RATINGS[0]);
@@ -174,21 +212,18 @@
     for (const [re, key, values] of ASK_PHRASES) take(new RegExp(re.source, 'g'), () => add(key, values));
 
     /* Places and cuisines from the data itself, longest name first so "Upper East Side"
-       wins over "East". Neighborhood names like "Midtown-Midtown South" also answer to each part. */
+       wins over "East". */
     const names = [];
-    for (const b of vocab.boroughs || []) names.push([fold(b), 'borough', b]);
-    for (const n of vocab.neighborhoods || []) {
-      names.push([fold(n), 'neighborhood', n]);
-      for (const part of String(n).split(/-(?=\S)/)) if (part.length >= 5 && part !== n) names.push([fold(part), 'neighborhood', n]);
-    }
+    for (const b of vocab.boroughs || []) names.push([fold(b), 'borough', [b]]);
+    for (const [name, hoods] of hoodNames(vocab.neighborhoods || [])) names.push([name, 'neighborhood', hoods]);
     for (const c of vocab.cuisines || []) {
-      names.push([fold(c), 'cuisine', c]);
-      names.push([fold(c) + 's', 'cuisine', c]); // "steakhouses", "tapas" stays as is
+      names.push([fold(c), 'cuisine', [c]]);
+      names.push([fold(c) + 's', 'cuisine', [c]]); // "steakhouses", "tapas" stays as is
     }
     names.sort((a, b) => b[0].length - a[0].length);
-    for (const [name, key, value] of names) {
+    for (const [name, key, values] of names) {
       const re = new RegExp(`(^|[\\s,])${escapeRe(name)}(?=[\\s,]|$)`, 'g');
-      if (re.test(s)) { s = s.replace(re, ' '); add(key, [value]); }
+      if (re.test(s)) { s = s.replace(re, ' '); add(key, values); }
     }
 
     out.ignored.push(...s.split(/[\s,;.!?]+/).filter((w) => w && !ASK_STOP.has(w)));
