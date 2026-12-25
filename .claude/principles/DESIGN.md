@@ -8,8 +8,8 @@ Lines marked **(inferred)** were read from the code, not from anything the owner
 
 1. **List first, map second.** The list is the page. The map is one press away and loads only when opened.
 2. **One control bar for everything.** Ask, search, sort, rating, open now and near all sit above the list and work together. **(inferred)**
-3. **A count is a promise.** The number beside a filter is how many places you get by ticking it, with everything else you chose still on.
-4. **A filter you can't see is a bug.** What narrows the list shows as a chip or a status line, with a way to take it off.
+3. **A count is a promise.** The number beside a filter is how many places you get by ticking it, with your choices in the other groups still on.
+4. **A filter you can't see is a bug.** What narrows the list shows as a chip, a status line or its own control, with a way to take it off.
 5. **An empty list explains itself.** It says what was asked, and whether the places are under Everything, have unknown hours, or are simply not there.
 6. **Never stuck.** A linked restaurant shows alone only until the visitor touches a control that narrows the list.
 7. **The address bar holds the view.** Any view can be bookmarked or sent to a friend. Saved marks are the exception: they stay in the browser.
@@ -17,7 +17,7 @@ Lines marked **(inferred)** were read from the code, not from anything the owner
 
 ## Look
 
-- Paper and petrol teal. Red is kept for warnings and green for value; neither is decoration.
+- Paper and petrol teal. Red marks warnings, Michelin honors and the address you searched near. Green marks value. Neither is decoration.
 - State shows in form and words, not colour alone.
 - System fonts only, so nothing flashes while loading.
 - Light and dark both work, and the visitor's own choice beats the device's.

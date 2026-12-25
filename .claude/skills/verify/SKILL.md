@@ -36,7 +36,7 @@ Step 1 has no layout engine. It cannot see CSS, overlap, the sticky bar, map til
 
 - `python -m http.server 8771 --directory docs`, then `http://localhost:8771/`. Opening the file directly does not work.
 - Look at a desktop width and at 375 px, in light and dark, with the filter panel open and with the map open.
-- The badges from the other sites, and the Google map, only work on the live site.
+- The badges from the other sites only work on the live site. The Google map may too.
 
 ## 4. Report
 

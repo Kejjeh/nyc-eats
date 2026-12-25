@@ -209,6 +209,8 @@ async function firstVisit() {
   same('Clear filters takes the hour, price and cuisine off again', p.list(), 'Alder Hazel Cedar');
   p.type('#ask', 'Italian near nowhere'); p.submit('#askForm');
   await p.until('an address it cannot find is said, and the rest still applies', () => p.list() === 'Birch Hazel Ginkgo' && /could not be looked up/.test(p.text('#askStatus')));
+  p.type('#ask', 'Italian, $$, open past 11'); p.submit('#askForm');
+  await p.until('Ask keeps to its hour: Hazel closes at 11', () => p.list() === '' && /open at 11:00 PM/.test(p.text('#askStatus')));
   p.quiet('Ask');
 
   p.click('#clearBtn');

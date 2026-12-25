@@ -92,7 +92,7 @@ Run the `verify` skill first (`node .claude/skills/verify/verify.mjs`, ~3 s, off
 
 ## Lessons from past mistakes
 
-When a review finds a mistake that could happen again, the fix PR adds a test for it. If a test can't catch it, the PR adds one line here instead. Keep this list short, and drop a line once a test covers it.
+When a review finds a mistake that could happen again, the fix PR adds a test for it. If a test can't catch it, the PR adds one line here instead. Keep this list short. Drop a line only when a test would catch the mistake anywhere it could happen again.
 
 - A control that narrows the list must also leave a linked restaurant (`#place=`), or it seems to do nothing (#37).
 - A changed page file needs its `?v=` bumped in every page that loads it, or returning visitors run old code with new (#33).
