@@ -869,6 +869,16 @@ function wire() {
   });
   const toTop = $('#toTop');
   toTop.addEventListener('click', () => window.scrollTo({ top: 0 }));
+
+  /* Phones pin only the header's last row (eats.css): the rows above it slide off as you scroll. */
+  const controls = $('.controls'), pinRow = $('#pinRow');
+  const measure = () => controls.style.setProperty('--above', `${pinRow.offsetTop}px`);
+  new ResizeObserver(measure).observe(controls);
+  measure();
+  // Tabbing back into a row that has slid off: nothing else can bring it into view.
+  controls.addEventListener('focusin', (ev) => {
+    if (ev.target.getBoundingClientRect().bottom <= 0) window.scrollTo({ top: 0 });
+  });
   window.addEventListener('scroll', () => { toTop.hidden = window.scrollY < 800; }, { passive: true });
   let saved = null;
   try { saved = localStorage.getItem('eats-theme'); } catch { /* private mode */ }
