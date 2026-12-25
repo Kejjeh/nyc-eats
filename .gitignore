@@ -10,3 +10,7 @@ data/city/dohmh.json
 .pytest_cache/
 .claude/
 data/*.lock
+
+# Left by .github/workflows/refresh.yml while it runs
+*.log
+nyc-restaurants/

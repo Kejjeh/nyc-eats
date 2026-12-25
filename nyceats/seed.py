@@ -12,7 +12,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import paths
-from .jsonio import write_json
+from .jsonio import read_json, write_json
 
 BOROUGH_NAMES = {"Manhattan": "Manhattan", "Brooklyn": "Brooklyn", "Queens": "Queens",
                  "The Bronx": "Bronx", "Bronx": "Bronx"}
@@ -91,6 +91,10 @@ def merge_shared_place_ids(rows: list[dict], skipped: Counter) -> list[dict]:
 
 def refresh(db_path: Path = paths.RW_DB) -> dict:
     kept, skipped = select(read_roster(db_path))
+    before = len(read_json(paths.SEED, default=[]))
+    if len(kept) < 0.8 * before:
+        raise RuntimeError(f"the seed would shrink from {before} to {len(kept)} rows; refusing to overwrite. "
+                           "Restaurants would lose their awards without a word.")
     write_json(paths.SEED, kept, compact_rows=True)
     return {"seeded": len(kept), "by_borough": dict(Counter(k["borough"] for k in kept)),
             "skipped": dict(skipped)}
