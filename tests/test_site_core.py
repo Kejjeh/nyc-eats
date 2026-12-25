@@ -173,6 +173,28 @@ def test_ask_does_not_look_up_the_visitor_as_an_address(text, said):
     assert a["near"] is None and a["ignored"] == [said] and a["filters"] == {"cuisine": ["Thai"]}
 
 
+@pytest.mark.parametrize("text,said", [("thai near me in the east village", "near me"), ("thai near us, east village", "near us"),
+                                       ("thai near my hotel in the east village", "near my hotel")])
+def test_ask_near_me_does_not_swallow_the_neighborhood(text, said):
+    """"near me in soho" looked up "me in soho" as an address and dropped the neighborhood (review of PR #38)."""
+    a = ask(text)
+    assert (a["near"], a["ignored"]) == (None, [said])
+    assert a["filters"] == {"cuisine": ["Thai"], "neighborhood": ["East Village"]}
+
+
+@pytest.mark.parametrize("place", ["mercer street", "bythe ave", "myrtle ave"])
+def test_ask_a_street_that_starts_like_me_or_my_is_looked_up(place):
+    assert ask(f"thai near {place}")["near"] == place
+
+
+@pytest.mark.parametrize("text,minute", [("open until 4.30 pm", 16 * 60 + 30), ("open until 4.30", 4 * 60 + 30),
+                                         ("italian around 8.15 pm", 20 * 60 + 15), ("open past 10.30", 22 * 60 + 30)])
+def test_ask_a_time_may_be_typed_with_a_dot(text, minute):
+    """"open until 4.30 pm" was read as open at 4 AM, and "until 4.30" as a rating (review of PR #38)."""
+    a = ask(text)
+    assert (a["openAt"], a["minRating"], a["near"], a["ignored"]) == (minute, None, None, [])
+
+
 def test_ask_reports_what_it_could_not_place_instead_of_searching_for_it():
     a = ask("romantic italian with a view")
     assert a["filters"] == {"cuisine": ["Italian"]} and a["ignored"] == ["romantic", "view"]

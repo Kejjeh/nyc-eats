@@ -494,7 +494,9 @@ async function ask(text) {
   STATE.q = ''; $('#q').value = '';
   STATE.openNow = a.openNow;
   STATE.openAt = a.openAt;
-  if (a.minRating != null) { STATE.minRating = a.minRating; $('#minRating').value = String(a.minRating); }
+  // The rating too: one left from the last question would narrow this answer unsaid.
+  STATE.minRating = a.minRating != null ? a.minRating : DEFAULT_MIN;
+  $('#minRating').value = String(STATE.minRating);
   for (const [key, values] of Object.entries(a.filters)) {
     const f = FACET_BY_KEY.get(key);
     const known = knownFacetValues(f);
