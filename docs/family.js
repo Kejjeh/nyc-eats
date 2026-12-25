@@ -5,9 +5,13 @@
 //   nyc-restaurants docs/family.js, omakase docs/family.js, nyc-health-grades
 //   docs/family.js, nyc-food docs/family.js. Keep the copies identical.
 //
-// The index is nyc-deals' docs/links.json (deals/links.py, ADR 0003 there), served at
+// What is known is one small file, /nyc-food/family.json: the three indexes below joined and
+// packed by the hub's daily build (nyc-food hub/family_index.py, ADR 0003 there), a fifth of
+// their size. When it cannot be had, or lacks one of them, they are read themselves, as before.
+//
+// The first index is nyc-deals' docs/links.json (deals/links.py, ADR 0003 there), served at
 // /nyc-deals/links.json. Every site is on kejjeh.github.io, so the fetch is same-origin
-// and passes `connect-src 'self'`. A site that cannot load it shows no badges and
+// and passes `connect-src 'self'`. A site that cannot load any shows no badges and
 // works exactly as before: the index is extra, never required.
 //
 // Sites that publish their own index in the same shape, {site: {name, url}, places:
@@ -20,6 +24,7 @@
 (function (root) {
   'use strict';
 
+  const PACKED_URL = '/nyc-food/family.json';
   const LINKS_URL = '/nyc-deals/links.json';
   // More indexes merged in by site key. Each is {site: {name, url}, places: {place_id: {label}}}.
   const EXTRA = [
@@ -30,6 +35,8 @@
   const ORIGIN = 'https://kejjeh.github.io/';
   // Google place_ids are URL-safe base64-ish tokens. Anything else in a hash is ignored.
   const PLACE_ID = /^[A-Za-z0-9_-]{10,300}$/;
+  // The only kind of place_id the packed index holds: the 27 characters every restaurant so far has.
+  const PACKED_ID = /^ChIJ[A-Za-z0-9_-]{23}$/;
 
   /** The place_id a `#...place=<id>...` hash asks for, or null. Other hash keys are left alone. */
   function placeFromHash(hash) {
@@ -38,11 +45,17 @@
     return id && PLACE_ID.test(id) ? id : null;
   }
 
+  /** The key a place is filed under: its place_id, or in the packed index the 8 characters before its
+   *  last. Those are 48 of the id's random bits, and the build refuses two places that share them. */
+  function keyOf(links, placeId) {
+    return links.packed ? (PACKED_ID.test(placeId) ? placeId.slice(-9, -1) : '') : placeId;
+  }
+
   /** The badges for one place from every site except `selfKeys`, in the index's site order.
    *  Each is {key, site, label, url}. A site whose URL is not on the family's origin is dropped. */
   function badgesFor(links, placeId, selfKeys) {
     if (!links || !links.places || !links.sites || !placeId) return [];
-    const known = links.places[placeId];
+    const known = links.places[keyOf(links, placeId)];
     if (!known) return [];
     const skip = new Set(selfKeys || []);
     const out = [];
@@ -74,19 +87,43 @@
     links.sites[key] = { name: String(extra.site.name || key), url: extra.site.url };
     for (const [id, entry] of Object.entries(extra.places)) {
       if (!entry || typeof entry.label !== 'string' || !entry.label) continue;
-      if (!Object.hasOwn(links.places, id)) links.places[id] = {};
-      links.places[id][key] = entry.label;
+      const k = keyOf(links, id);
+      if (!k) continue;
+      if (!Object.hasOwn(links.places, k)) links.places[k] = {};
+      links.places[k][key] = entry.label;
     }
   }
 
-  /** links.json with every EXTRA index merged in, or null when none of them can be had. Never throws. */
+  /** The packed index as {sites, places, packed}, or null when it is not one. Its `ids` is every
+   *  key run together; labels[site].at has a number per key: 0 for no label, else 1 + its place in `values`. */
+  function unpack(data) {
+    if (!data || typeof data.ids !== 'string' || !data.ids || data.ids.length % 8 || !data.sites || !data.labels) return null;
+    const n = data.ids.length / 8;
+    const columns = Object.entries(data.labels);
+    if (!columns.every(([key, c]) => Object.hasOwn(data.sites, key) && c && Array.isArray(c.values) &&
+                       Array.isArray(c.at) && c.at.length === n)) return null;
+    const places = {};
+    for (let i = 0; i < n; i += 1) {
+      const known = {};
+      for (const [key, c] of columns) {
+        const label = c.values[c.at[i] - 1];
+        if (label) known[key] = label;
+      }
+      places[data.ids.slice(i * 8, i * 8 + 8)] = known;
+    }
+    return { sites: data.sites, places, packed: true };
+  }
+
+  /** Everything known, or null when nothing can be had. Never throws. */
   async function loadLinks(fetchImpl) {
+    const packed = unpack(await getJSON(fetchImpl, PACKED_URL));
+    const missing = EXTRA.filter((e) => !packed || !Object.hasOwn(packed.sites, e.key));
     const [base, ...extras] = await Promise.all(
-      [LINKS_URL, ...EXTRA.map((e) => e.url)].map((url) => getJSON(fetchImpl, url)));
+      [packed ? null : getJSON(fetchImpl, LINKS_URL), ...missing.map((e) => getJSON(fetchImpl, e.url))]);
     const ok = !!(base && base.places && base.sites && typeof base.places === 'object' &&
                   typeof base.sites === 'object');
-    const links = ok ? base : { sites: {}, places: {} };
-    EXTRA.forEach((e, i) => mergeExtra(links, e.key, extras[i]));
+    const links = packed || (ok ? base : { sites: {}, places: {} });
+    missing.forEach((e, i) => mergeExtra(links, e.key, extras[i]));
     return ok || Object.keys(links.sites).length ? links : null;
   }
 
@@ -107,7 +144,7 @@
     return p;
   }
 
-  const api = { LINKS_URL, EXTRA, placeFromHash, badgesFor, loadLinks, badgeRow };
+  const api = { PACKED_URL, LINKS_URL, EXTRA, placeFromHash, badgesFor, loadLinks, badgeRow };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Family = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

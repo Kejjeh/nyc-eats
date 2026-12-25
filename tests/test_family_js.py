@@ -122,3 +122,27 @@ def test_the_neighborhood_hub_index_adds_a_more_in_badge_after_the_grade():
     assert [b["key"] for b in got] == ["roster", "grade", "hood"]
     assert got[2] == {"key": "hood", "site": "NYC Food by neighborhood", "label": "More in West Village",
                       "url": "https://kejjeh.github.io/nyc-food/#place=ChIJ0Zb6HANZwokRnGIntPyqjLQ"}
+
+
+def test_the_packed_index_gives_the_same_badges_in_one_download():
+    """nyc-food's daily build joins the three indexes into family.json, a fifth of their size (its ADR 0003).
+
+    A place is filed there under 8 characters of its place_id, so a near miss must find nothing."""
+    packed = {"sites": {**LINKS["sites"], "grade": GRADES["site"], "hood": GRADES["site"]},
+              "ids": "Hs5gQ2_aIntPyqjL",
+              "labels": {"roster": {"values": ["One Michelin star"], "at": [0, 1]},
+                         "grade": {"values": ["Health grade B", "Health grade A"], "at": [1, 2]}}}
+    got = run("(async () => { const asked = []; const get = " + fetch_from({"/nyc-food/family.json": packed}) + ";"
+              " const L = await F.loadLinks((u) => { asked.push(u); return get(u); });"
+              " const labels = (id) => F.badgesFor(L, id, []).map((b) => b.label);"
+              " return [asked, labels('ChIJ0Zb6HANZwokRnGIntPyqjLQ'), labels('ChIJ0Zb6HANZwokRnGIntPyqjMQ'), labels('IntPyqjL')]; })()")
+    assert got == [["/nyc-food/family.json"], ["One Michelin star", "Health grade A"], [], []]
+
+
+def test_a_malformed_packed_index_falls_back_to_the_three_it_joins():
+    good = {"sites": LINKS["sites"], "ids": "IntPyqjL", "labels": {"roster": {"values": ["Wrong"], "at": [1]}}}
+    for bad in [{**good, "ids": "IntPyqj"}, {**good, "labels": {"roster": {"values": ["Wrong"], "at": [1, 1]}}},
+                {**good, "labels": None}, {"nope": 1}]:
+        got = run(f"F.loadLinks({fetch_from({'/nyc-food/family.json': bad, '/nyc-deals/links.json': LINKS})})"
+                  ".then((L) => F.badgesFor(L, 'ChIJ0Zb6HANZwokRnGIntPyqjLQ', ['eats']).map((b) => b.label))")
+        assert got == ["One Michelin star"]
