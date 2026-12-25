@@ -1,0 +1,137 @@
+"""The page's controls (docs/app.js), run whole under the `node` on PATH with a stand-in DOM.
+
+Two bugs these prevent (found 2026-12-24):
+- After a #place= link from another of the owner's sites opened one restaurant, the search box, the
+  quick views, the rating, Open now, an address and Everything all left that one restaurant showing.
+- Ask with an address the lookup could not find said "Showing: Italian" over the old, unfiltered list.
+"""
+import json
+import shutil
+import subprocess
+
+import pytest
+
+from nyceats import paths
+
+NODE = shutil.which("node")
+pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
+
+LINKED = "ChIJ_linked_1"
+
+# Just enough DOM for app.js: elements that remember their text, value, children and listeners.
+DOM = r"""
+class El {
+  constructor(tag) { this.tagName = tag.toUpperCase(); this.children = []; this.listeners = {}; this.dataset = {};
+    this.style = {}; this.hidden = false; this.value = ''; this._text = ''; this.options = [];
+    this.classList = { toggle() {}, add() {}, remove() {} }; }
+  get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); }
+  set textContent(t) { this._text = String(t); this.children = []; }
+  get childNodes() { return this.children; }
+  append(...kids) { for (const k of kids) this.children.push(typeof k === 'string' ? document.createTextNode(k) : k); }
+  setAttribute(k, v) { this[k] = v; }
+  addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+  fire(type) { for (const fn of this.listeners[type] || []) fn({ target: this, preventDefault() {} }); }
+  focus() {}
+}
+const byId = {};
+const get = (id) => (byId[id] = byId[id] || new El('div'));
+globalThis.window = globalThis;
+globalThis.document = {
+  documentElement: new El('html'), head: new El('head'), activeElement: null,
+  querySelector: (sel) => get(sel.replace(/^#/, '')), querySelectorAll: () => [],
+  getElementById: (id) => byId[id] || null, createElement: (tag) => new El(tag),
+  createTextNode: (t) => { const n = new El('#text'); n.textContent = t; return n; }, addEventListener() {},
+};
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+globalThis.location = { hash: HASH, pathname: '/', search: '' };
+globalThis.history = { replaceState: (a, b, url) => { location.hash = url.startsWith('#') ? url : ''; } };
+globalThis.addEventListener = () => {};
+get('sort').options = ['score', 'distance', 'name'].map((value) => ({ value }));
+get('minRating').options = ['4.2', '4.5', '4.7'].map((value) => ({ value }));
+get('radius').options = ['1', '0'].map((value) => ({ value }));
+
+const row = (id, name, borough, cuisine, lat, awards = []) => ({ id, name, borough, cuisine, lat, lng: -73.99, awards,
+  rating: 4.8, reviews: 100, categories: [], hours: [[0, 0, 0, null, 0, 0]], source: 'google', checked: '2026-12-01' });
+const ROWS = [row('ChIJ_linked_1', 'Linked Room', 'Queens', 'Thai', 40.60), row('ChIJ_bronx_02', 'Bronx Table', 'Bronx', 'Italian', 40.85),
+  row('ChIJ_star_003', 'Star House', 'Manhattan', 'French', 40.735, ['Michelin ★ 2025']),
+  row('ChIJ_trat_004', 'Trattoria', 'Manhattan', 'Italian', 40.736)];
+const GEO = { 'union square': [-73.99, 40.735], bronx: [-73.99, 40.85] };
+const waiting = {};   // address -> answer it later, by hand
+globalThis.fetch = async (url) => {
+  const json = (body) => ({ ok: true, json: async () => body });
+  if (url === 'data/restaurants.json') {
+    return json({ meta: { restaurants: 4, min_rating: 4.2, by_borough: {}, with_google_details: 4, generated_at: '2026-12-01T00:00:00Z' },
+      restaurants: ROWS });
+  }
+  const text = new URL(url).searchParams.get('text');
+  if (text in waiting) await new Promise((go) => { waiting[text] = go; });
+  if (text === 'offline') throw new Error('Failed to fetch');
+  return json({ features: GEO[text] ? [{ geometry: { coordinates: GEO[text] }, properties: { label: text } }] : [] });
+};
+const settle = () => new Promise((go) => setTimeout(go, 5));
+const names = () => get('rows').children.map((r) => r.children[0].children[0].textContent).sort();
+const set = (id, value, type) => { get(id).value = value; get(id).fire(type); };
+const preset = (label) => get('presets').children.find((b) => b.textContent === label).fire('click');
+const ask = (text) => { get('ask').value = text; get('askForm').fire('submit'); };
+"""
+
+
+def page(steps: str, hash_: str = ""):
+    """Load the page at `hash_`, run the JS `steps`, return what they return."""
+    docs = paths.ROOT / "docs"
+    script = "\n".join([f"const HASH = {json.dumps(hash_)};", DOM,
+                        # `module` hidden: family.js would export to it instead of to the page.
+                        *(f"((module) => {{ {(docs / f).read_text(encoding='utf-8')}\n}})();"
+                          for f in ("core.js", "family.js", "app.js")),
+                        f"(async () => {{ await settle(); const out = await (async () => {{ {steps} }})();"
+                        " process.stdout.write(JSON.stringify(out)); process.exit(0); })();"])
+    out = subprocess.run([NODE, "-"], input=script, capture_output=True, encoding="utf-8", timeout=30)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+ALL = ["Bronx Table", "Linked Room", "Star House", "Trattoria"]
+
+
+@pytest.mark.parametrize("control,shown", [
+    ("preset('Bronx')", ["Bronx Table"]),
+    ("set('q', 'trattoria', 'input')", ["Trattoria"]),
+    ("set('minRating', '4.7', 'change')", ALL),
+    ("get('openNow').fire('click')", ALL),
+    ("get('scopeAll').fire('click')", ALL),
+    ("get('scopeAwards').fire('click')", ["Star House"]),
+    ("get('near').value = 'union square'; get('nearForm').fire('submit')", ["Star House", "Trattoria"]),
+])
+def test_every_control_works_from_a_linked_restaurant(control, shown):
+    before, after, hash_ = page(f"const was = names(); {control}; await settle(); return [was, names(), location.hash];",
+                                f"#place={LINKED}")
+    assert before == ["Linked Room"]
+    assert after == shown
+    assert "place=" not in hash_
+
+
+def test_sorting_keeps_the_linked_restaurant():
+    # Sorting narrows nothing, so it does not ask to leave the restaurant.
+    assert page("set('sort', 'name', 'change'); return names();", f"#place={LINKED}") == ["Linked Room"]
+
+
+@pytest.mark.parametrize("place", ["nowhere at all", "offline"])
+def test_ask_applies_its_filters_when_the_address_is_not_found(place):
+    # It starts near Union Square: the old address must not stay on under the new question either.
+    names, status, hash_ = page(f"ask('Italian near {place}'); await settle();"
+                                " return [names(), get('askStatus').textContent, location.hash];",
+                                "#near=40.735,-73.99&at=Union+Square&r=1")
+    assert names == ["Bronx Table", "Trattoria"]
+    assert status == f"Showing: Italian. “{place}” could not be looked up, so distance is not counted."
+    assert "near=" not in hash_
+
+
+def test_ask_near_a_known_place():
+    names, status = page("ask('Italian near Union Square'); await settle(); return [names(), get('askStatus').textContent];")
+    assert names == ["Trattoria"] and status == "Showing: Italian · near “union square”."
+
+
+def test_a_slow_lookup_does_not_undo_a_later_question():
+    assert page("waiting['union square'] = null; ask('Italian near Union Square'); await settle();"
+                " ask('Italian near Bronx'); await settle(); waiting['union square'](); await settle();"
+                " return [names(), get('nearStatus').textContent];") == [["Bronx Table"], "Near bronx."]
