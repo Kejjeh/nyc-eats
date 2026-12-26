@@ -314,3 +314,7 @@ a.awardWhat:hover { text-decoration: underline; }
   color: var(--ink-3);
   text-align: center;
 }
+
+/* Badges from the owner's other sites (family.js): NYC Eats score, Omakase rank, Deal. */
+.family { margin: .35rem 0 0; font-size: .85rem; color: var(--ink-3); }
+.family a { color: var(--accent); }
