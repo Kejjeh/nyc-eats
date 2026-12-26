@@ -1,0 +1,54 @@
+{
+  "hashing": "SHA-256 after normalizing CRLF and CR to LF. Leaflet PNGs marked raw use the original bytes.",
+  "commits": {
+    "nyc-restaurants": "719ac25e8d671a0fef2a9c08cfa1cdea3cfaf411",
+    "nyc-deals": "8b43e6625b53dd3d501e37aae21bd6b36a641e3a",
+    "omakase": "e57f2f1894a2d19b8ad786ac81fd43493037ddd4"
+  },
+  "files": {
+    "docs/styles.css": {
+      "repo": "nyc-restaurants", "path": "docs/styles.css",
+      "sha256": "4b561aa87f88e2c6932dcb2e23d403659b35cf0b55003b795f8cd805bfcbe150"
+    },
+    "docs/venues.css": {
+      "repo": "nyc-restaurants", "path": "docs/venues.css",
+      "sha256": "a2d7806ab11c5e843b7f9e6287b4f22ac47fb6eee4e49ab20599ea955842b28e"
+    },
+    "docs/data/boroughs.json": {
+      "repo": "nyc-restaurants", "path": "docs/data/boroughs.json",
+      "sha256": "5693e49e24784084b0ae0fde6ca8678e7f3a5ce492de5be6134a15d3baa25e20"
+    },
+    "docs/data/subway.json": {
+      "repo": "nyc-deals", "path": "docs/subway.json",
+      "sha256": "3d5cc43591b2db8a710c5fb1fd9bd0d1fcf254e2c157cdaeffabadd653b1e5cd"
+    },
+    "docs/family.js": {
+      "repo": "nyc-deals", "path": "docs/family.js",
+      "sha256": "d820cccebf9dcdb995e9b556758ae9370127abbb6224f00505ba16b207dfeac6"
+    },
+    "docs/vendor/leaflet-1.9.4/images/layers-2x.png": {
+      "repo": "nyc-deals", "path": "docs/vendor/leaflet-1.9.4/images/layers-2x.png", "raw": true,
+      "sha256": "066daca850d8ffbef007af00b06eac0015728dee279c51f3cb6c716df7c42edf"
+    },
+    "docs/vendor/leaflet-1.9.4/images/layers.png": {
+      "repo": "nyc-deals", "path": "docs/vendor/leaflet-1.9.4/images/layers.png", "raw": true,
+      "sha256": "1dbbe9d028e292f36fcba8f8b3a28d5e8932754fc2215b9ac69e4cdecf5107c6"
+    },
+    "docs/vendor/leaflet-1.9.4/leaflet.css": {
+      "repo": "nyc-deals", "path": "docs/vendor/leaflet-1.9.4/leaflet.css",
+      "sha256": "337bfca5cabd03b39815b2700febe2b3b7edf55921c59cd49f88ecb328212303"
+    },
+    "docs/vendor/leaflet-1.9.4/leaflet.js": {
+      "repo": "nyc-deals", "path": "docs/vendor/leaflet-1.9.4/leaflet.js",
+      "sha256": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a"
+    },
+    "docs/vendor/leaflet-1.9.4/LICENSE": {
+      "repo": "nyc-deals", "path": "docs/vendor/leaflet-1.9.4/LICENSE",
+      "sha256": "bbc959aaef7488b38942e7f05cfd1244351f8bce54261951ea17dd7cf60f894b"
+    },
+    "nyceats/google_ledger.py": {
+      "repo": "omakase", "path": "scripts/shared/google_ledger.py",
+      "sha256": "3e97e2546bf747a2812d04210a069eef11282aa888c98eb536236fc3d4e72acc"
+    }
+  }
+}
