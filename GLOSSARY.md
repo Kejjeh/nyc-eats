@@ -40,6 +40,10 @@ One term, one meaning. Code, docs and the page use these exactly.
   (robots, error, JavaScript-only "no text") is *not checked*, never "checked and found nothing".
 - **Ask** — the page's plain-English box (`core.parseAsk`): turns "Italian, $$, open past 10, near Union
   Square" into the page's own filters, on the page, free. Words it cannot place are shown as "Not understood".
+- **Picks** — up to three places above the list that answer an Ask question (`core.answer`): the best
+  scores among the places that fit, one per name, each with the facts asked about and the day its hours
+  were checked. None when a word was not understood, the address was not found, or nothing fits. They go
+  when another control changes which places are listed, and are not kept in the address bar.
 - **My list** — Saved / Been there marks, kept in the viewer's browser only (`localStorage`).
 - **Freshness** — "New to the guide" (not in last month's snapshot) and "Rising" (rating up 0.1+ on 10+ new
   reviews), from `data/history/YYYY-MM.json`, which `build` writes each run. The first month flags nothing.

@@ -9,7 +9,7 @@
 'use strict';
 
 const { fold, isHttpURL, isOpenAt, nycNow, weightedRating, distanceMi, priceLabel, deliveryLinks,
-        awardKind, parseAsk, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS, unpack } = window.EATS;
+        awardKind, parseAsk, answer, pickReason, hoursChecked, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS, unpack } = window.EATS;
 
 const DATA_URL = 'data/page.json';   // data/restaurants.json, packed for the download (core.js unpack)
 const SUBWAY_URL = 'data/subway.json';   // copied from nyc-deals (scripts/build_subway.py, MTA GTFS)
@@ -138,7 +138,7 @@ function setFilter(key, values) {
 
 /* ---------- the URL is the state ----------------------------------------- */
 
-function writeHash() {
+function viewParams() {
   const p = new URLSearchParams();
   for (const [key, set] of STATE.filters) if (set.size) p.set(key, [...set].join('~'));
   if (STATE.q) p.set('q', $('#q').value.trim());
@@ -155,7 +155,11 @@ function writeHash() {
   if (STATE.scope !== DEFAULT_SCOPE) p.set('scope', STATE.scope);
   if (STATE.shown > PAGE) p.set('n', String(STATE.shown));
   if (STATE.place) p.set('place', STATE.place);
-  const s = p.toString();
+  return p;
+}
+
+function writeHash() {
+  const s = viewParams().toString();
   history.replaceState(null, '', s ? `#${s}` : location.pathname + location.search);
 }
 
@@ -454,6 +458,7 @@ function apply() {
   // One pass over the rows ignoring scope; the scope is then a cheap second filter (review of PR #14).
   const any = STATE.rows.filter((r) => matches(r, null, true));
   const hits = any.filter((r) => inScope(r, STATE.scope));
+  renderAnswer(hits);
   hits.sort(SORTS[STATE.sort] || SORTS.score);
   const box = $('#rows');
   box.textContent = '';
@@ -478,6 +483,45 @@ function apply() {
 }
 
 /* ---------- Ask ----------------------------------------------------------- */
+
+/* The question the picks answer, and the view it asked for. The picks go as soon as any control changes
+   which places are listed; the order, the map and "Show more" change none of that. */
+let ASKED = null;   // { asked, lost, view, drawn }
+function viewKey(...without) {
+  const p = viewParams();
+  for (const k of ['sort', 'view', 'n', ...without]) p.delete(k);
+  return p.toString();
+}
+function setAsked(asked, lost) { ASKED = asked && { asked, lost, view: viewKey(), drawn: false }; }
+
+function renderAnswer(hits) {
+  const box = $('#answer');
+  if (ASKED && ASKED.view !== viewKey()) ASKED = null;
+  if (ASKED && ASKED.drawn) return;   // the same picks: drawing them again would read them out again
+  box.textContent = '';
+  box.hidden = !ASKED;
+  if (!ASKED) return;
+  ASKED.drawn = true;
+  const { asked, lost } = ASKED;
+  // "Near" means near, also while the list shows any distance.
+  const close = STATE.near && !STATE.radius ? hits.filter((r) => { const d = dist(r); return d != null && d <= 1; }) : [...hits];
+  const { title, picks, note } = answer(asked, close.sort(SORTS.score), lost);
+  box.append(el('h2', null, title), el('p', 'answerNote', note));
+  if (!picks.length) return;
+  const list = el('ol');
+  for (const r of picks) {
+    const li = el('li');
+    const url = [r.website, r.maps_url].find(isHttpURL);
+    li.append(url ? link('answerName', r.name, url) : el('span', 'answerName', r.name));
+    li.append(el('p', null, pickReason(r, asked, {
+      where: [neighborhoodOf(r), r.borough].filter(Boolean).join(', '), miles: dist(r),
+      time: asked.openAt != null ? `open at ${clockLabel(asked.openAt)}` : asked.openNow ? 'open now' : null,
+    })));
+    li.append(el('p', 'checked', `${hoursChecked(r)}.`));
+    list.append(li);
+  }
+  box.append(list);
+}
 
 function askVocab() {
   const uniq = (f) => [...new Set(STATE.rows.flatMap((r) => f(r)))].filter(Boolean);
@@ -517,10 +561,17 @@ async function ask(text) {
   /* Show the rest of the answer now, without the last question's address: the lookup may fail, and
      then the list must still be the one the status line describes. */
   clearNear();
+  setAsked(a.near ? null : a);   // with an address, the picks wait for it
   apply();
   if (!a.near) return;
+  const before = viewKey();
   $('#near').value = a.near;
-  if (await geocode(a.near) === false) say(said, ` “${a.near}” could not be looked up, so distance is not counted.`);
+  const found = await geocode(a.near);
+  if (found == null) return;
+  if (!found) say(said, ` “${a.near}” could not be looked up, so distance is not counted.`);
+  if (viewKey('near', 'at', 'r') !== before) return;   // a control was used meanwhile: another question
+  setAsked(a, found ? null : a.near);
+  apply();
 }
 
 /* ---------- near an address --------------------------------------------- */

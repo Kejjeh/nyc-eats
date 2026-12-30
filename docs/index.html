@@ -26,7 +26,7 @@
 <meta name="theme-color" content="#151d1c" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="styles.css?v=1">
 <link rel="stylesheet" href="venues.css?v=2">
-<link rel="stylesheet" href="eats.css?v=10">
+<link rel="stylesheet" href="eats.css?v=11">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230d6a5f'/%3E%3Ctext x='8' y='12' font-family='monospace' font-size='10' font-weight='bold' fill='%23fff' text-anchor='middle'%3E%E2%98%85%3C/text%3E%3C/svg%3E">
 <!-- Home-screen app: the manifest, plus the icon iOS uses for Add to Home Screen. -->
 <link rel="manifest" href="app.webmanifest">
@@ -126,6 +126,7 @@
 </div>
 
 <main class="wrap results">
+  <section class="answer" id="answer" aria-label="Picks for your question" aria-live="polite" hidden></section>
   <div class="banner quiet" id="coverage" hidden></div>
   <section id="mapView" hidden aria-label="Map of the current selection">
     <div class="mapTools">
@@ -173,8 +174,8 @@
   </div>
 </footer>
 
-<script src="core.js?v=10"></script>
+<script src="core.js?v=11"></script>
 <script src="family.js?v=4"></script>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>

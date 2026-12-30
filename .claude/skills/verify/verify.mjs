@@ -205,10 +205,15 @@ async function firstVisit() {
   p.type('#ask', 'Italian, $$, open past 10, near Union Square'); p.submit('#askForm');
   await p.until('Ask turns a sentence into filters', () => p.list() === 'Hazel' && /Near Union Square/.test(p.text('#nearStatus')));
   check('and says what it understood', ['Italian', '$$', 'open at 10:00 PM', 'near “union square”'].every((s) => p.text('#askStatus').includes(s)), p.text('#askStatus'));
+  await p.until('one pick answers it, with its reason and the age of its hours', () => !p.$('#answer').hidden && /^One pick/.test(p.text('#answer')) && /Hazel/.test(p.text('#answer li')) && /0\.3 mi away/.test(p.text('#answer li')) && /[Hh]ours/.test(p.text('#answer .checked')));
   p.click('#clearBtn');
   same('Clear filters takes the hour, price and cuisine off again', p.list(), 'Alder Hazel Cedar');
+  check('and the pick goes with them', p.$('#answer').hidden, p.text('#answer'));
   p.type('#ask', 'Italian near nowhere'); p.submit('#askForm');
   await p.until('an address it cannot find is said, and the rest still applies', () => p.list() === 'Birch Hazel Ginkgo' && /could not be looked up/.test(p.text('#askStatus')));
+  await p.until('and nothing is picked for half a question', () => /No picks/.test(p.text('#answer')) && !p.$('#answer li'));
+  p.type('#ask', 'quiet Italian'); p.submit('#askForm');
+  await p.until('a word it does not know gets no picks, and says so', () => /didn't understand “quiet”/.test(p.text('#answer')) && !p.$('#answer li'));
   p.type('#ask', 'Italian, $$, open past 11'); p.submit('#askForm');
   await p.until('Ask keeps to its hour: Hazel closes at 11', () => p.list() === '' && /open at 11:00 PM/.test(p.text('#askStatus')));
   p.quiet('Ask');

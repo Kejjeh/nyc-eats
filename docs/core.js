@@ -113,7 +113,9 @@
   const ASK_STOP = new Set(('a an the and or with for in on at to of me my us we i find show give want need '
     + 'some any place places spot spots restaurant restaurants food dinner lunch brunch eat eating good great '
     + 'best top nice really very that is are serves serving which where what who something somewhere '
-    + 'tonight today please like').split(' '));
+    + 'tonight today please like i\'m looking what\'s can get takes').split(' '));
+  /* Words the page takes for filler although they narrow what people mean: said beside the picks. */
+  const ASK_UNCHECKED = ['lunch', 'brunch', 'tonight', 'today'];
   const RATINGS = [4.2, 4.3, 4.4, 4.5, 4.6, 4.7];
 
   /* What people call a neighborhood where the city's name for it differs, or covers only part of it:
@@ -128,6 +130,8 @@
     [['upper east side', 'ues'], ['Upper East Side-Carnegie Hill', 'Lenox Hill-Roosevelt Island', 'Yorkville']],
     [['upper west side', 'uws'], ['Upper West Side', 'Lincoln Square']],
     [['midtown east'], ['Turtle Bay-East Midtown']],
+    [['astoria'], ['Astoria', 'Old Astoria', 'Steinway']],
+    [['midtown'], ['Midtown-Midtown South', 'Turtle Bay-East Midtown']],
     [['midtown west', 'theater district', 'theatre district'], ['Midtown-Midtown South', 'Clinton']],
     [['times square', 'koreatown', 'k-town', 'ktown'], ['Midtown-Midtown South']],
     [['noho', 'meatpacking district', 'meatpacking'], ['West Village']],
@@ -188,8 +192,9 @@
 
   function parseAsk(text, vocab) {
     const out = { filters: {}, minRating: null, openNow: false, openAt: null, near: null,
-                  understood: [], ignored: [] };
-    let s = ' ' + fold(text).replace(/[“”"]/g, ' ') + ' ';
+                  understood: [], ignored: [], unchecked: [] };
+    // People end a question with "?": it must not hide the word before it ("in Astoria?").
+    let s = ' ' + fold(text).replace(/[“”"]/g, ' ').replace(/[!?]+|\.\s*$/g, ' ; ') + ' ';
     /* `gap` is what a matched piece leaves behind. ';' ends a "near ..." place, so that
        "near Union Square past 10 italian" does not look up "union square italian". */
     const take = (re, fn, gap = ' ') => {
@@ -254,9 +259,59 @@
       if (re.test(s)) { s = s.replace(re, ' '); add(key, values); }
     }
 
+    // "Tonight at 8" is checked, against today's hours.
+    out.unchecked = ASK_UNCHECKED.filter((w) => new RegExp(`\\b${w}\\b`).test(s)
+      && !(/^to/.test(w) && (out.openNow || out.openAt != null)));
     out.ignored.push(...s.split(/[\s,;.!?]+/).filter((w) => w && !ASK_STOP.has(w)));
     for (const v of Object.values(out.filters)) out.understood.push(...v);
     return out;
+  }
+
+  /* ---------- One answer: up to three picks for an Ask question ----------
+     `hits` are the rows that passed the question's filters, best score first. No picks when a word
+     was not understood or the address was not found: they would answer another question. The owner's
+     score decides the order; nothing here adds to it. A name appears once, whichever branch scores best. */
+  function answer(asked, hits, lost) {
+    const none = (why) => ({ title: 'No picks for that', picks: [], note: `${why} The list below leaves that out.` });
+    if (asked.ignored.length) return none(`The page didn't understand “${asked.ignored.join(' ')}”.`);
+    if (lost) return none(`“${lost}” could not be looked up.`);
+    if (!hits.length) return { title: 'No picks for that', picks: [], note: 'Nothing in the guide fits all of it.' };
+    const picks = [];
+    const names = new Set();
+    for (const r of hits) {
+      const name = fold(r.name);
+      if (!names.has(name)) { names.add(name); picks.push(r); }
+      if (picks.length === 3) break;
+    }
+    const unchecked = asked.unchecked.length ? ` Not checked: ${asked.unchecked.join(', ')}.` : '';
+    return { picks, title: picks.length === 1 ? 'One pick' : `${picks.length === 2 ? 'Two' : 'Three'} picks`,
+             note: (hits.length === 1 ? 'The only place that fits.'
+               : `Best rated of the ${hits.length.toLocaleString('en-US')} that fit, counting how many people rated them.`) + unchecked };
+  }
+
+  /* Why this one: the facts on file that the question asked about, then its rating and top award. */
+  function pickReason(r, asked, { where, miles, time } = {}) {
+    const wants = asked.filters;
+    const has = (key, v) => (wants[key] || []).includes(v);
+    const why = [[r.cuisine, priceLabel(r.price)].filter(Boolean).join(', '), where];
+    if (miles != null) why.push(`${miles < 0.1 ? 'under 0.1' : miles.toFixed(1)} mi away`);
+    for (const c of r.categories) if (has('category', c)) why.push(c);
+    if (has('offers', 'Delivery')) why.push('delivers');
+    if (has('offers', 'Takeout')) why.push('takeout');
+    if (has('offers', 'Takes reservations')) why.push('takes reservations');
+    if (time) why.push(time);
+    why.push(`${r.rating.toFixed(1)}★ from ${(r.reviews || 0).toLocaleString('en-US')} reviews`);
+    const award = r.awards.find((a) => has('award', awardKind(a))) || r.awards[0];
+    if (award) why.push(award);
+    return why.filter(Boolean).join(' · ');
+  }
+
+  /* "Hours checked Nov 10, 2026": Google's hours are as old as the last look, so every pick says so. */
+  function hoursChecked(r) {
+    if (!r.hours || !r.hours.length) return 'No hours on file';
+    const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(r.checked || '');
+    if (!m) return 'Hours on file, check date unknown';
+    return `Hours checked ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[m[2] - 1]} ${Number(m[3])}, ${m[1]}`;
   }
 
   /* Which restaurants the list draws from (owner ruling, issue #4 item 4): the page opens on the
@@ -368,5 +423,5 @@
   const MAP_ENGINES = ['free', 'google', 'both'];
 
   root.EATS = { fold, isHttpURL, isOpenAt, nycNow, weightedRating, distanceMi, priceLabel, deliveryLinks,
-                awardKind, parseAsk, clock, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS, unpack };
+                awardKind, parseAsk, clock, answer, pickReason, hoursChecked, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS, unpack };
 })(typeof window !== 'undefined' ? window : globalThis);
