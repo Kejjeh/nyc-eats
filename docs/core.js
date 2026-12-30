@@ -113,11 +113,14 @@
   const ASK_STOP = new Set(('a an the and or with for in on at to of me my us we i find show give want need '
     + 'some any place places spot spots restaurant restaurants food dinner lunch brunch eat eating good great '
     + 'best top nice really very that is are serves serving which where what who something somewhere '
-    + 'tonight today please like i\'m looking what\'s can get takes').split(' '));
+    + 'tonight today please like i\'m looking what\'s can get takes should go eats').split(' '));
   /* Words the page takes for filler although they narrow what people mean: said beside the picks. */
   const ASK_UNCHECKED = ['lunch', 'brunch', 'tonight', 'today'];
   /* Words a filter stands in for although it means more: "goat" shows every unusual protein. */
   const ASK_LOOSE = /\b(wagyu|goat|rabbit|venison|wild game|uni|octopus|eel|kaiseki)\b/;
+  /* Labels that say far less than the word: most Asian food is under Chinese, Thai or Korean, most places
+     open for breakfast are not under Breakfast, and "with my family" is not the cuisine Family. */
+  const ASK_LOOSE_LABELS = ['asian', 'european', 'western', 'breakfast', 'family'];
   const RATINGS = [4.2, 4.3, 4.4, 4.5, 4.6, 4.7];
 
   /* What people call a neighborhood where the city's name for it differs, or covers only part of it:
@@ -189,7 +192,7 @@
   function clock(h, m, ampm, daytime) {
     let hour = Number(h) % 12;
     const min = Number(m || 0);
-    if (!ampm && daytime) return (hour < 6 ? hour + 12 : hour) * 60 + min;
+    if (!ampm && daytime) return (hour < (daytime === 'breakfast' ? 4 : 6) ? hour + 12 : hour) * 60 + min;
     if (ampm === 'pm' || (!ampm && hour >= 5)) hour += 12;
     if (ampm === 'am' && Number(h) === 12) hour = 0;
     return hour * 60 + min;
@@ -202,9 +205,11 @@
     // People end a question with "?": it must not hide the word before it ("in Astoria?").
     let s = ' ' + fold(text).replace(/[“”"]/g, ' ').replace(/[!?]+|\.\s*$/g, ' ; ') + ' ';
     const said = s;
-    const daytime = /\b(?:lunch|brunch|breakfast)\b/.test(s);
-    // "Somewhere to go for ramen" is not takeout.
-    s = s.replace(/\b(where|somewhere|places?|spots?|restaurants?|want|like)\s+to go\b/g, '$1');
+    // "Lunch or dinner at 8" is the evening; breakfast has no afternoon.
+    const daytime = /\bdinner\b/.test(s) ? null : (/\b(?:lunch|brunch|breakfast)\b/.exec(s) || [null])[0];
+    // "Somewhere to go for ramen" is not takeout; "Thai restaurant to go" is.
+    s = s.replace(/\b(where|somewhere|places?|spots?|want|like)\s+to go\b/g, '$1')
+      .replace(/\b(restaurants?)\s+to go(?=\s+(?:for|to|with)\b)/g, '$1');
     out.loose = (ASK_LOOSE.exec(s) || [])[1] || null;
     /* `gap` is what a matched piece leaves behind. ';' ends a "near ..." place, so that
        "near Union Square past 10 italian" does not look up "union square italian". */
@@ -250,7 +255,7 @@
        other place. The page's Here button does this. What follows ("near me in SoHo") is still read. */
     take(/\b(?:near|close to|around|by)\s+(?:(?:me|us|here)(?=[\s,;]|$)|by(?=\s*(?:[,;]|$))|my\b[^,;]*?(?=,|;|\s+(?:in|open|that|with|rated|under|for|and|serving|which|tonight|today)\b|\s*$))/,
       (said) => { out.ignored.push(said.trim()); }, ' ; ');
-    take(/\b(?:near|close to|around|by)\s+([^,;]+?)(?=,|;|\s+(?:open|that|with|rated|under|for|and|serving|which|tonight|today|on (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b|\s*$)/,
+    take(/\b(?:near|close to|around|by)\s+([^,;]+?)(?=,|;|\s+(?:open|that|with|rated|under|for|and|serving|which|tonight|today|tomorrow|on (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b|\s*$)/,
       (_, place) => { out.near = place.trim() || null; });
     for (const [re, key, values] of ASK_PHRASES) take(new RegExp(re.source, 'g'), () => add(key, values));
 
@@ -268,19 +273,27 @@
       if (known.length) for (const name of said) names.push([name, 'cuisine', known]);
     }
     names.sort((a, b) => b[0].length - a[0].length);
-    const foods = [];
+    const foods = [];      // [where in the question, its length, the name], every time one is said
+    let left = said;
+    const noteFood = (name, re) => {
+      left = left.replace(re, (m, before, at) => {
+        foods.push([at + before.length, name.length, name]);
+        return before + '#'.repeat(name.length);
+      });
+    };
     for (const [name, key, values] of names) {
       const re = new RegExp(`(^|[\\s,])${escapeRe(name)}(?=[\\s,]|$)`, 'g');
-      if (re.test(s)) { s = s.replace(re, ' '); add(key, values); if (key === 'cuisine') foods.push(name); }
+      if (re.test(s)) { s = s.replace(re, ' '); add(key, values); if (key === 'cuisine') noteFood(name, re); }
     }
     /* Each place is filed under one kind of food, so "halal Thai" cannot be answered. "Thai or halal"
        can: every step between two foods has to be an "or", or a comma in a list that ends in one. */
-    if (foods.length > 1) {
-      const spots = foods.map((f) => [said.indexOf(f), f.length]).sort((a, b) => a[0] - b[0]);
-      const steps = spots.slice(1).map(([start], i) => said.slice(spots[i][0] + spots[i][1], start).trim());
+    if (new Set(foods.map((f) => f[2])).size > 1) {
+      foods.sort((a, b) => a[0] - b[0]);
+      const steps = foods.slice(1).map(([start], i) => said.slice(foods[i][0] + foods[i][1], start).trim());
       out.mixed = !steps.every((t) => /^s?\s*(?:food|places?|spots?|restaurants?)?\s*(?:,|,?\s*or|\/)$/.test(t)) || !steps.some((t) => /or$|\/$/.test(t));
     }
 
+    out.loose = out.loose || (foods.find((f) => ASK_LOOSE_LABELS.includes(f[2])) || [])[2] || null;
     // "Tonight at 8" and "lunch at 12" are checked, against today's hours.
     if (!out.openNow && out.openAt == null) out.unchecked = ASK_UNCHECKED.filter((w) => new RegExp(`\\b${w}\\b`).test(s));
     out.ignored.push(...s.split(/[\s,;.!?]+/).filter((w) => w && !ASK_STOP.has(w)));
@@ -308,7 +321,8 @@
     if (asked.ignored.length) return none(`The page didn't understand “${asked.ignored.join(' ')}”.`);
     if (lost) return none(`“${lost}” could not be looked up.`);
     if (asked.mixed) return none('Each place is listed under one kind of food, so a mix can’t be checked.', 'shows either');
-    if (asked.loose) return none(`The guide can’t tell which places have “${asked.loose}”.`, 'is wider');
+    if (asked.loose) return none(`The guide’s labels can’t tell which places fit “${asked.loose}”.`,
+      ASK_LOOSE_LABELS.includes(asked.loose) ? 'has only those labelled that way' : 'is wider');
     const kinds = asked.filters.award;
     const hits = found.filter((r) => (asked.wantRating == null || r.rating >= asked.wantRating)
       && (!kinds || askedAward(r, kinds, guide)));
@@ -325,7 +339,7 @@
     return { picks, title: picks.length === 1 ? 'One pick' : `${picks.length === 2 ? 'Two' : 'Three'} picks`,
              note: (hits.length === 1 ? `The only place ${rated} that fits.`
                : `The best of the ${hits.length.toLocaleString('en-US')} ${rated} that fit, counting how many people rated them.`)
-               + (kinds && kinds.some(yearly) ? ` Michelin guide: ${guide}.` : '') + unchecked };
+               + (kinds && kinds.some(yearly) ? ` Only the ${guide} Michelin guide counts.` : '') + unchecked };
   }
 
   /* Why this one: the facts on file that the question asked about, then its rating and newest award. */

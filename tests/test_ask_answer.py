@@ -156,17 +156,29 @@ def test_the_page_opens_without_picks():
 @pytest.mark.parametrize("ask,why", [
     ("halal Thai in Queens", "one kind of food"), ("vegan Chinese in Manhattan", "one kind of food"),
     ("Thai and Mexican in Queens", "one kind of food"), ("halal Thai in Queens or Brooklyn", "one kind of food"),
-    ("goat in Brooklyn", "“goat”"), ("kaiseki in Manhattan", "“kaiseki”"),
+    ("Thai or halal Thai in Queens", "one kind of food"), ("Thai, Mexican in Queens", "one kind of food"),
+    ("goat in Brooklyn", "“goat”"), ("eel in Brooklyn", "“eel”"), ("octopus", "“octopus”"), ("kaiseki in Manhattan", "“kaiseki”"),
+    ("Asian food in Flushing", "“asian”"), ("breakfast in Queens", "“breakfast”"), ("dinner with my family in Astoria", "“family”"),
+    ("pizza near Union Square tomorrow at 8", "“tomorrow”"),
     ("pizza in the Bronx on Sunday", "“sunday”"), ("pizza near Union Square on Sunday", "“sunday”"),
 ])
 def test_more_than_the_data_can_tell_gets_no_picks(ask, why):
-    got, = answers([ask])
+    labels = "ROWS[0].cuisine = 'Asian'; ROWS[1].cuisine = 'Breakfast'; ROWS[2].cuisine = 'Family';"
+    got = page(f"ask({json.dumps(ask)}); await settle(); return saw();", extra=GUIDE + labels)
     assert got["picks"] == [] and why in got["note"], got
+
+
+def test_the_note_says_what_the_list_below_holds():
+    notes = page("const out = []; for (const q of ['Asian in Queens', 'goat in Brooklyn', 'halal Thai', 'quiet Thai']) {"
+                 " ask(q); await settle(); out.push(saw().note.split('The list below ')[1]); } return out;",
+                 extra=GUIDE + "ROWS[0].cuisine = 'Asian';")
+    assert notes == ["has only those labelled that way.", "is wider.", "shows either.", "leaves that out."]
 
 
 @pytest.mark.parametrize("ask,cuisines", [
     ("Thai or Mexican in Queens", {"Thai", "Mexican"}), ("Thai food or halal in Queens", {"Thai", "Halal"}),
     ("Thai, Mexican or halal in Queens", {"Thai", "Mexican", "Halal"}),
+    ("Korean barbecue or Korean", {"Korean barbecue", "Korean"}), ("Korean or Korean barbecue", {"Korean barbecue", "Korean"}),
 ])
 def test_either_of_two_foods_is_a_question_it_can_answer(ask, cuisines):
     got, = answers([ask])
@@ -177,7 +189,8 @@ def test_either_of_two_foods_is_a_question_it_can_answer(ask, cuisines):
 @pytest.mark.parametrize("ask,at", [
     ("Chinese in Manhattan for lunch at 12", 720), ("lunch at 12:30 in Queens", 750), ("brunch at 11 in Manhattan", 660),
     ("lunch around 1 in Queens", 780), ("late lunch in Manhattan", None), ("open past 10", 1320), ("open past 1", 60),
-    ("lunch at 9 pm", 1260), ("late night ramen", 1380),
+    ("lunch at 9 pm", 1260), ("late night ramen", 1380), ("lunch or dinner at 8 in Queens", 1200), ("breakfast at 5 in Queens", 300),
+    ("breakfast at 1 in Queens", 780),
 ])
 def test_a_lunch_hour_is_in_the_day(ask, at):
     vocab = {"boroughs": ["Manhattan", "Queens"], "neighborhoods": [], "cuisines": ["Chinese", "Ramen"], "awards": []}
@@ -186,6 +199,7 @@ def test_a_lunch_hour_is_in_the_day(ask, at):
 
 @pytest.mark.parametrize("ask,offers", [
     ("where to go for omakase in Manhattan", None), ("good places to go for ramen", None), ("Thai to go in Queens", ["Takeout"]),
+    ("Thai restaurant to go in Queens", ["Takeout"]), ("restaurants to go to for ramen", None), ("Where should I go for ramen?", None),
 ])
 def test_somewhere_to_go_is_not_takeout(ask, offers):
     vocab = {"boroughs": ["Manhattan", "Queens"], "neighborhoods": [], "cuisines": ["Thai", "Ramen"], "awards": []}
@@ -206,16 +220,22 @@ def test_a_lost_star_is_not_a_star():
     picks, names, note, why = page("ask('Michelin star Thai'); await settle();"
                                    " return [picks().sort(), NAMES, saw().note, lines().map((l) => l[0])];",
                                    extra="let NAMES;" + GUIDE + stars)
-    assert picks == names and "Michelin guide: 2025." in note
+    assert picks == names and "Only the 2025 Michelin guide counts." in note
     assert any(w.endswith("Michelin ★★ 2025") for w in why) and "2014" not in " ".join(why)
 
 
 def test_the_picks_keep_to_a_rating_above_the_menu_s_highest():
     """The rating menu stops at 4.7, so "rated 4.9" picked places at 4.7."""
-    got, = answers(["Thai rated 4.8"])
-    rating = {r["name"]: r["rating"] for r in ROWS}
-    assert got["picks"] and all(rating[p] >= 4.8 for p in got["picks"]) and "rated 4.8+" in got["note"]
+    crowd = "ROWS.filter((r) => r.cuisine === 'Thai').forEach((r, i) => { r.rating = i === 1 ? 4.9 : 4.8; r.reviews = i === 1 ? 50 : 9999; NAME = i === 1 ? r.name : NAME; });"
+    got, name = page("ask('Thai rated 4.9'); await settle(); return [saw(), NAME];", extra="let NAME;" + GUIDE + crowd)
+    assert got["picks"] == [name] and got["note"] == "The only place rated 4.9+ that fits."
     assert answers(["Seafood on City Island rated 4.9"])[0]["note"] == "Nothing rated 4.9+ fits all of it."
+
+
+def test_a_pick_shows_its_newest_award():
+    why = page("ask('Polish in Greenpoint'); await settle(); return lines().map((l) => l[0]);", extra=GUIDE + """
+      for (const r of ROWS) if (r.cuisine === 'Polish') r.awards = ['Michelin ★★★ 2014', 'Bib Gourmand 2025', 'James Beard nominee 2019'];""")
+    assert why and all(w.endswith("Bib Gourmand 2025") for w in why)
 
 
 def test_after_midnight_tonight_is_still_tonight():
