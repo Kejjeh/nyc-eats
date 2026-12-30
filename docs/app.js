@@ -9,7 +9,7 @@
 'use strict';
 
 const { fold, isHttpURL, isOpenAt, nycNow, weightedRating, distanceMi, priceLabel, deliveryLinks,
-        awardKind, parseAsk, answer, pickReason, hoursChecked, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS, unpack } = window.EATS;
+        awardKind, parseAsk, answer, pickReason, hoursChecked, newestGuide, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS, unpack } = window.EATS;
 
 const DATA_URL = 'data/page.json';   // data/restaurants.json, packed for the download (core.js unpack)
 const SUBWAY_URL = 'data/subway.json';   // copied from nyc-deals (scripts/build_subway.py, MTA GTFS)
@@ -72,7 +72,8 @@ function openState(r) {
 /* Open at a clock time tonight. Before 5 AM means after midnight, so tomorrow's day. */
 function openAtState(r, minute) {
   const now = nycNow();
-  return isOpenAt(r.hours, minute < 300 ? (now.day + 1) % 7 : now.day, minute);
+  // Asked at half past midnight, "open past 2" is still this night.
+  return isOpenAt(r.hours, minute < 300 && now.minute >= 300 ? (now.day + 1) % 7 : now.day, minute);
 }
 const clockLabel = (m) => {
   const h = Math.floor(m / 60) % 24, mm = String(m % 60).padStart(2, '0');
@@ -458,7 +459,8 @@ function apply() {
   // One pass over the rows ignoring scope; the scope is then a cheap second filter (review of PR #14).
   const any = STATE.rows.filter((r) => matches(r, null, true));
   const hits = any.filter((r) => inScope(r, STATE.scope));
-  renderAnswer(hits);
+  HITS = hits;
+  renderAnswer();
   hits.sort(SORTS[STATE.sort] || SORTS.score);
   const box = $('#rows');
   box.textContent = '';
@@ -494,7 +496,8 @@ function viewKey(...without) {
 }
 function setAsked(asked, lost) { ASKED = asked && { asked, lost, view: viewKey(), drawn: false }; }
 
-function renderAnswer(hits) {
+let HITS = [];      // the places the list shows now, in any order
+function renderAnswer() {
   const box = $('#answer');
   if (ASKED && ASKED.view !== viewKey()) ASKED = null;
   if (ASKED && ASKED.drawn) return;   // the same picks: drawing them again would read them out again
@@ -504,8 +507,9 @@ function renderAnswer(hits) {
   ASKED.drawn = true;
   const { asked, lost } = ASKED;
   // "Near" means near, also while the list shows any distance.
-  const close = STATE.near && !STATE.radius ? hits.filter((r) => { const d = dist(r); return d != null && d <= 1; }) : [...hits];
-  const { title, picks, note } = answer(asked, close.sort(SORTS.score), lost);
+  const close = STATE.near && !STATE.radius ? HITS.filter((r) => { const d = dist(r); return d != null && d <= 1; }) : [...HITS];
+  const guide = newestGuide(STATE.rows);
+  const { title, picks, note } = answer(asked, close.sort(SORTS.score), { lost, guide, floor: STATE.minRating });
   box.append(el('h2', null, title), el('p', 'answerNote', note));
   if (!picks.length) return;
   const list = el('ol');
@@ -514,7 +518,7 @@ function renderAnswer(hits) {
     const url = [r.website, r.maps_url].find(isHttpURL);
     li.append(url ? link('answerName', r.name, url) : el('span', 'answerName', r.name));
     li.append(el('p', null, pickReason(r, asked, {
-      where: [neighborhoodOf(r), r.borough].filter(Boolean).join(', '), miles: dist(r),
+      where: [neighborhoodOf(r), r.borough].filter(Boolean).join(', '), miles: dist(r), guide,
       time: asked.openAt != null ? `open at ${clockLabel(asked.openAt)}` : asked.openNow ? 'open now' : null,
     })));
     li.append(el('p', 'checked', `${hoursChecked(r)}.`));
@@ -571,7 +575,7 @@ async function ask(text) {
   if (!found) say(said, ` “${a.near}” could not be looked up, so distance is not counted.`);
   if (viewKey('near', 'at', 'r') !== before) return;   // a control was used meanwhile: another question
   setAsked(a, found ? null : a.near);
-  apply();
+  renderAnswer();
 }
 
 /* ---------- near an address --------------------------------------------- */

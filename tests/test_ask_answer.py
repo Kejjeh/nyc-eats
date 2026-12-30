@@ -119,7 +119,7 @@ def test_a_word_the_page_skips_is_said_beside_the_picks(ask, note):
 def test_nothing_fits_and_an_unknown_address_give_no_picks():
     empty, lost = page("ask('Ethiopian on City Island'); await settle(); const one = saw();"
                        " ask('sushi near nowhere at all'); await settle(); return [one, saw()];", extra=GUIDE)
-    assert (empty["picks"], empty["note"]) == ([], "Nothing in the guide fits all of it.")
+    assert (empty["picks"], empty["note"]) == ([], "Nothing rated 4.5+ fits all of it.")
     assert (lost["picks"], lost["note"]) == ([], "“nowhere at all” could not be looked up. The list below leaves that out.")
 
 
@@ -149,3 +149,108 @@ def test_near_stays_near_when_the_list_shows_any_distance():
 
 def test_the_page_opens_without_picks():
     assert page("return saw();", extra=GUIDE)["hidden"] is True
+
+
+# ---- confident wrong answers a review found on 2026-12-29 (PR 53): each of these had picks
+
+@pytest.mark.parametrize("ask,why", [
+    ("halal Thai in Queens", "one kind of food"), ("vegan Chinese in Manhattan", "one kind of food"),
+    ("Thai and Mexican in Queens", "one kind of food"), ("halal Thai in Queens or Brooklyn", "one kind of food"),
+    ("goat in Brooklyn", "“goat”"), ("kaiseki in Manhattan", "“kaiseki”"),
+    ("pizza in the Bronx on Sunday", "“sunday”"), ("pizza near Union Square on Sunday", "“sunday”"),
+])
+def test_more_than_the_data_can_tell_gets_no_picks(ask, why):
+    got, = answers([ask])
+    assert got["picks"] == [] and why in got["note"], got
+
+
+@pytest.mark.parametrize("ask,cuisines", [
+    ("Thai or Mexican in Queens", {"Thai", "Mexican"}), ("Thai food or halal in Queens", {"Thai", "Halal"}),
+    ("Thai, Mexican or halal in Queens", {"Thai", "Mexican", "Halal"}),
+])
+def test_either_of_two_foods_is_a_question_it_can_answer(ask, cuisines):
+    got, = answers([ask])
+    kind = {r["name"]: r["cuisine"] for r in ROWS}
+    assert got["picks"] and {kind[p] for p in got["picks"]} <= cuisines
+
+
+@pytest.mark.parametrize("ask,at", [
+    ("Chinese in Manhattan for lunch at 12", 720), ("lunch at 12:30 in Queens", 750), ("brunch at 11 in Manhattan", 660),
+    ("lunch around 1 in Queens", 780), ("late lunch in Manhattan", None), ("open past 10", 1320), ("open past 1", 60),
+    ("lunch at 9 pm", 1260), ("late night ramen", 1380),
+])
+def test_a_lunch_hour_is_in_the_day(ask, at):
+    vocab = {"boroughs": ["Manhattan", "Queens"], "neighborhoods": [], "cuisines": ["Chinese", "Ramen"], "awards": []}
+    assert page(f"return window.EATS.parseAsk({json.dumps(ask)}, {json.dumps(vocab)}).openAt;") == at
+
+
+@pytest.mark.parametrize("ask,offers", [
+    ("where to go for omakase in Manhattan", None), ("good places to go for ramen", None), ("Thai to go in Queens", ["Takeout"]),
+])
+def test_somewhere_to_go_is_not_takeout(ask, offers):
+    vocab = {"boroughs": ["Manhattan", "Queens"], "neighborhoods": [], "cuisines": ["Thai", "Ramen"], "awards": []}
+    got = page(f"return window.EATS.parseAsk({json.dumps(ask)}, {json.dumps(vocab)});")
+    assert got["filters"].get("offers") == offers and got["ignored"] == []
+
+
+def test_spanish_harlem_is_a_place():
+    vocab = {"boroughs": [], "neighborhoods": ["Central Harlem South", "East Harlem North"], "cuisines": ["Spanish"], "awards": []}
+    assert page(f"return window.EATS.parseAsk('Spanish Harlem', {json.dumps(vocab)}).filters;") == {"neighborhood": ["East Harlem North"]}
+
+
+def test_a_lost_star_is_not_a_star():
+    stars = """for (const r of ROWS) r.awards = [];
+      const [now, before, both] = ROWS.filter((r) => r.cuisine === 'Thai' && r.rating >= 4.5);
+      now.awards = ['Michelin ★ 2025']; before.awards = ['Michelin ★ 2021']; both.awards = ['Michelin ★★★ 2014', 'Michelin ★★ 2025'];
+      now.rating = before.rating = both.rating = 5; both.reviews = 9999; NAMES = [now.name, both.name].sort();"""
+    picks, names, note, why = page("ask('Michelin star Thai'); await settle();"
+                                   " return [picks().sort(), NAMES, saw().note, lines().map((l) => l[0])];",
+                                   extra="let NAMES;" + GUIDE + stars)
+    assert picks == names and "Michelin guide: 2025." in note
+    assert any(w.endswith("Michelin ★★ 2025") for w in why) and "2014" not in " ".join(why)
+
+
+def test_the_picks_keep_to_a_rating_above_the_menu_s_highest():
+    """The rating menu stops at 4.7, so "rated 4.9" picked places at 4.7."""
+    got, = answers(["Thai rated 4.8"])
+    rating = {r["name"]: r["rating"] for r in ROWS}
+    assert got["picks"] and all(rating[p] >= 4.8 for p in got["picks"]) and "rated 4.8+" in got["note"]
+    assert answers(["Seafood on City Island rated 4.9"])[0]["note"] == "Nothing rated 4.9+ fits all of it."
+
+
+def test_after_midnight_tonight_is_still_tonight():
+    """At half past midnight on Saturday, "open past 2am" asked about Sunday morning."""
+    late = GUIDE.replace("2026-12-18T23:00:00Z", "2026-12-19T05:30:00Z") + """
+      const thai = ROWS.filter((r) => r.cuisine === 'Thai');
+      for (const r of thai) r.hours = [[0, 0, 0, 0, 5, 0]];              // Sunday until 5 AM
+      thai[0].hours = [[5, 700, 0, 6, 5, 0]]; thai[0].hours[0][1] = 17;   // Friday 5 PM to Saturday 5 AM
+      thai[0].rating = 4.9; NAME = thai[0].name;"""
+    picks, name = page("ask('Thai open past 2am'); await settle(); return [picks(), NAME];", extra="let NAME;" + late)
+    assert picks == [name]
+
+
+# ---- what the same review could break without a test noticing
+
+def test_a_pick_links_only_to_a_real_address_and_shows_its_name_as_text():
+    steps = "ask('Polish in Greenpoint'); await settle(); return list().map((li) => [li.children[0].tagName, li.children[0].href || null, li.children[0].textContent]);"
+    got = page(steps, extra=GUIDE + """
+      const polish = ROWS.filter((r) => r.cuisine === 'Polish' && r.neighborhood === 'Greenpoint' && r.rating >= 4.5);
+      polish.forEach((r, i) => { r.website = ['https://example.test/', 'javascript:alert(1)'][i % 2]; r.name = `<b>${i}</b>`; });""")
+    assert len(got) == 3
+    for tag, href, name in got:
+        assert name.startswith("<b>")
+        assert (tag, href) == ("A", "https://example.test/") or (tag == "A" and href.startswith("https://www.google.com/maps/"))
+
+
+def test_a_saved_mark_and_the_map_keep_the_same_picks():
+    """Drawn again, the picks would be read out again."""
+    same = page("ask('pizza in the Bronx'); await settle(); const first = box().children[0];"
+                " const mark = get('rows').children[0].children.find((c) => c.className === 'marks').children[0]; mark.fire('click');"
+                " const a = box().children[0] === first; get('viewMap').fire('click'); await settle();"
+                " return [a, box().children[0] === first, box().hidden];", extra=GUIDE)
+    assert same == [True, True, False]
+
+
+def test_the_count_is_the_places_that_fit():
+    note, total = page("ask('pizza in the Bronx'); await settle(); return [saw().note, get('total').textContent];", extra=GUIDE)
+    assert note.startswith(f"The best of the {total} rated 4.5+ that fit") and int(total) > 3

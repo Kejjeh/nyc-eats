@@ -116,6 +116,8 @@
     + 'tonight today please like i\'m looking what\'s can get takes').split(' '));
   /* Words the page takes for filler although they narrow what people mean: said beside the picks. */
   const ASK_UNCHECKED = ['lunch', 'brunch', 'tonight', 'today'];
+  /* Words a filter stands in for although it means more: "goat" shows every unusual protein. */
+  const ASK_LOOSE = /\b(wagyu|goat|rabbit|venison|wild game|uni|octopus|eel|kaiseki)\b/;
   const RATINGS = [4.2, 4.3, 4.4, 4.5, 4.6, 4.7];
 
   /* What people call a neighborhood where the city's name for it differs, or covers only part of it:
@@ -136,6 +138,7 @@
     [['times square', 'koreatown', 'k-town', 'ktown'], ['Midtown-Midtown South']],
     [['noho', 'meatpacking district', 'meatpacking'], ['West Village']],
     [['ditmas park'], ['Flatbush']],
+    [['spanish harlem', 'el barrio'], ['East Harlem North', 'East Harlem South']],
     [['arthur avenue', 'arthur ave'], ['Belmont']],
     [['financial district', 'fidi'], ['Battery Park City-Lower Manhattan']],
     [['nolita'], ['SoHo-TriBeCa-Civic Center-Little Italy']],
@@ -181,10 +184,12 @@
   }
 
   const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  /* Clock words -> minute of the day. "10" alone means 10 PM (a dinner guide); 1-4 mean after midnight. */
-  function clock(h, m, ampm) {
+  /* Clock words -> minute of the day. "10" alone means 10 PM (a dinner guide); 1-4 mean after midnight.
+     In a question about lunch or brunch ("lunch at 12") 6 to 11 are the morning, the rest the afternoon. */
+  function clock(h, m, ampm, daytime) {
     let hour = Number(h) % 12;
     const min = Number(m || 0);
+    if (!ampm && daytime) return (hour < 6 ? hour + 12 : hour) * 60 + min;
     if (ampm === 'pm' || (!ampm && hour >= 5)) hour += 12;
     if (ampm === 'am' && Number(h) === 12) hour = 0;
     return hour * 60 + min;
@@ -192,9 +197,15 @@
 
   function parseAsk(text, vocab) {
     const out = { filters: {}, minRating: null, openNow: false, openAt: null, near: null,
-                  understood: [], ignored: [], unchecked: [] };
+                  understood: [], ignored: [],
+                  unchecked: [], loose: null, mixed: false, wantRating: null };
     // People end a question with "?": it must not hide the word before it ("in Astoria?").
     let s = ' ' + fold(text).replace(/[“”"]/g, ' ').replace(/[!?]+|\.\s*$/g, ' ; ') + ' ';
+    const said = s;
+    const daytime = /\b(?:lunch|brunch|breakfast)\b/.test(s);
+    // "Somewhere to go for ramen" is not takeout.
+    s = s.replace(/\b(where|somewhere|places?|spots?|restaurants?|want|like)\s+to go\b/g, '$1');
+    out.loose = (ASK_LOOSE.exec(s) || [])[1] || null;
     /* `gap` is what a matched piece leaves behind. ';' ends a "near ..." place, so that
        "near Union Square past 10 italian" does not look up "union square italian". */
     const take = (re, fn, gap = ' ') => {
@@ -215,6 +226,7 @@
       .replace(/\b(at|by|around)\s+([5-9]|1[0-2])\.([0-5]\d)(?!\d)/g, '$1 $2:$3');
     take(/\b(?:(?:rated|at least|at|above|over)\s+)*(4\.\d)\d*(?!\d*\s*(?:am|pm)\b)\s*\+?(?:\s*(?:stars?|rating|or (?:better|higher|more)|and up)\b)?/, (_, r) => {
       const n = Number(r);
+      out.wantRating = n;   // the menu stops at 4.7; the picks keep to what was said
       out.minRating = RATINGS.reduce((best, x) => (x <= n + 1e-9 ? x : best), RATINGS[0]);
     }, ' ; ');
     take(/(^|[\s,/])(\${1,4})\s*(?:-|to)\s*(\${1,4})(?=[\s,;/]|$)/g, (_, sp, from, to) => {
@@ -225,18 +237,20 @@
     take(/\bopen now\b|\bopen right now\b|\bstill open\b/, () => { out.openNow = true; }, ' ; ');
     take(/\b(?:open )?(?:past|after|until|till|at|around|by)\s+(noon|midnight)\b/,
       (_, word) => { out.openAt = word === 'noon' ? 12 * 60 : 0; }, ' ; ');
+    const at = (h, m, ap) => clock(h, m, ap, daytime);
     take(/\b(?:open )?(?:past|after|until|till|at)\s+(\d{1,2})(?::(\d\d))?\s*(am|pm)?\b|\bopen\s+(\d{1,2})(?::(\d\d))?\s*(am|pm)\b/,
-      (_, h, m, ap, h2, m2, ap2) => { out.openAt = clock(h || h2, m || m2, ap || ap2); }, ' ; ');
+      (_, h, m, ap, h2, m2, ap2) => { out.openAt = at(h || h2, m || m2, ap || ap2); }, ' ; ');
     /* "around" and "by" also start an address ("around 8 Spruce St"), so a bare hour counts only
        where the phrase ends. */
     take(/\b(?:open )?(?:around|by)\s+(\d{1,2})(?:(?::(\d\d))?\s*(am|pm)\b|:(\d\d)\b|(?=\s*(?:[,;]|$)|\s+(?:tonight|today|in|near|on|at|for|with|and|or|that|open|rated)\b))/,
-      (_, h, m, ap, m2) => { out.openAt = clock(h, m || m2, ap); }, ' ; ');
+      (_, h, m, ap, m2) => { out.openAt = at(h, m || m2, ap); }, ' ; ');
+    if (daytime) s = s.replace(/\blate(?= (?:lunch|brunch|breakfast)\b)/g, ' ');   // "late lunch" is not 11 PM
     take(/\b(?:open )?late(?: night)?\b|\blate-night\b/, () => { if (out.openAt == null) out.openAt = 23 * 60; }, ' ; ');
     /* The address lookup knows street addresses, not the visitor: it would answer "me" with some
        other place. The page's Here button does this. What follows ("near me in SoHo") is still read. */
     take(/\b(?:near|close to|around|by)\s+(?:(?:me|us|here)(?=[\s,;]|$)|by(?=\s*(?:[,;]|$))|my\b[^,;]*?(?=,|;|\s+(?:in|open|that|with|rated|under|for|and|serving|which|tonight|today)\b|\s*$))/,
       (said) => { out.ignored.push(said.trim()); }, ' ; ');
-    take(/\b(?:near|close to|around|by)\s+([^,;]+?)(?=,|;|\s+(?:open|that|with|rated|under|for|and|serving|which|tonight|today)\b|\s*$)/,
+    take(/\b(?:near|close to|around|by)\s+([^,;]+?)(?=,|;|\s+(?:open|that|with|rated|under|for|and|serving|which|tonight|today|on (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b|\s*$)/,
       (_, place) => { out.near = place.trim() || null; });
     for (const [re, key, values] of ASK_PHRASES) take(new RegExp(re.source, 'g'), () => add(key, values));
 
@@ -254,28 +268,52 @@
       if (known.length) for (const name of said) names.push([name, 'cuisine', known]);
     }
     names.sort((a, b) => b[0].length - a[0].length);
+    const foods = [];
     for (const [name, key, values] of names) {
       const re = new RegExp(`(^|[\\s,])${escapeRe(name)}(?=[\\s,]|$)`, 'g');
-      if (re.test(s)) { s = s.replace(re, ' '); add(key, values); }
+      if (re.test(s)) { s = s.replace(re, ' '); add(key, values); if (key === 'cuisine') foods.push(name); }
+    }
+    /* Each place is filed under one kind of food, so "halal Thai" cannot be answered. "Thai or halal"
+       can: every step between two foods has to be an "or", or a comma in a list that ends in one. */
+    if (foods.length > 1) {
+      const spots = foods.map((f) => [said.indexOf(f), f.length]).sort((a, b) => a[0] - b[0]);
+      const steps = spots.slice(1).map(([start], i) => said.slice(spots[i][0] + spots[i][1], start).trim());
+      out.mixed = !steps.every((t) => /^s?\s*(?:food|places?|spots?|restaurants?)?\s*(?:,|,?\s*or|\/)$/.test(t)) || !steps.some((t) => /or$|\/$/.test(t));
     }
 
-    // "Tonight at 8" is checked, against today's hours.
-    out.unchecked = ASK_UNCHECKED.filter((w) => new RegExp(`\\b${w}\\b`).test(s)
-      && !(/^to/.test(w) && (out.openNow || out.openAt != null)));
+    // "Tonight at 8" and "lunch at 12" are checked, against today's hours.
+    if (!out.openNow && out.openAt == null) out.unchecked = ASK_UNCHECKED.filter((w) => new RegExp(`\\b${w}\\b`).test(s));
     out.ignored.push(...s.split(/[\s,;.!?]+/).filter((w) => w && !ASK_STOP.has(w)));
     for (const v of Object.values(out.filters)) out.understood.push(...v);
     return out;
   }
 
+  /* Michelin's stars and Bibs are given anew each year, so only the newest guide on file counts for a
+     pick. A James Beard honor or a New York Times list stays what it was. */
+  const awardYear = (a) => Number((/\d{4}$/.exec(a) || [0])[0]);
+  const yearly = (a) => /^(?:Michelin|Bib)/.test(a);
+  const newestGuide = (rows) => rows.reduce((y, r) => r.awards.reduce((z, a) => (yearly(a) ? Math.max(z, awardYear(a)) : z), y), 0);
+  function askedAward(r, kinds, guide) {
+    return r.awards.filter((a) => kinds.includes(awardKind(a)) && (!yearly(a) || awardYear(a) === guide))
+      .sort((a, b) => awardYear(b) - awardYear(a))[0];
+  }
+
   /* ---------- One answer: up to three picks for an Ask question ----------
-     `hits` are the rows that passed the question's filters, best score first. No picks when a word
-     was not understood or the address was not found: they would answer another question. The owner's
-     score decides the order; nothing here adds to it. A name appears once, whichever branch scores best. */
-  function answer(asked, hits, lost) {
-    const none = (why) => ({ title: 'No picks for that', picks: [], note: `${why} The list below leaves that out.` });
+     `found` are the rows that passed the question's filters, best score first; `guide` is the newest
+     Michelin year. No picks when a part of the question was not understood, is more than the data can
+     tell, or the address was not found: they would answer another question. The owner's score decides
+     the order; nothing here adds to it. A name appears once, whichever branch scores best. */
+  function answer(asked, found, { lost, guide, floor } = {}) {
+    const none = (why, list = 'leaves that out') => ({ title: 'No picks for that', picks: [], note: `${why} The list below ${list}.` });
     if (asked.ignored.length) return none(`The page didn't understand “${asked.ignored.join(' ')}”.`);
     if (lost) return none(`“${lost}” could not be looked up.`);
-    if (!hits.length) return { title: 'No picks for that', picks: [], note: 'Nothing in the guide fits all of it.' };
+    if (asked.mixed) return none('Each place is listed under one kind of food, so a mix can’t be checked.', 'shows either');
+    if (asked.loose) return none(`The guide can’t tell which places have “${asked.loose}”.`, 'is wider');
+    const kinds = asked.filters.award;
+    const hits = found.filter((r) => (asked.wantRating == null || r.rating >= asked.wantRating)
+      && (!kinds || askedAward(r, kinds, guide)));
+    const rated = `rated ${asked.wantRating || floor}+`;
+    if (!hits.length) return { title: 'No picks for that', picks: [], note: `Nothing ${rated} fits all of it.` };
     const picks = [];
     const names = new Set();
     for (const r of hits) {
@@ -285,12 +323,13 @@
     }
     const unchecked = asked.unchecked.length ? ` Not checked: ${asked.unchecked.join(', ')}.` : '';
     return { picks, title: picks.length === 1 ? 'One pick' : `${picks.length === 2 ? 'Two' : 'Three'} picks`,
-             note: (hits.length === 1 ? 'The only place that fits.'
-               : `Best rated of the ${hits.length.toLocaleString('en-US')} that fit, counting how many people rated them.`) + unchecked };
+             note: (hits.length === 1 ? `The only place ${rated} that fits.`
+               : `The best of the ${hits.length.toLocaleString('en-US')} ${rated} that fit, counting how many people rated them.`)
+               + (kinds && kinds.some(yearly) ? ` Michelin guide: ${guide}.` : '') + unchecked };
   }
 
-  /* Why this one: the facts on file that the question asked about, then its rating and top award. */
-  function pickReason(r, asked, { where, miles, time } = {}) {
+  /* Why this one: the facts on file that the question asked about, then its rating and newest award. */
+  function pickReason(r, asked, { where, miles, time, guide } = {}) {
     const wants = asked.filters;
     const has = (key, v) => (wants[key] || []).includes(v);
     const why = [[r.cuisine, priceLabel(r.price)].filter(Boolean).join(', '), where];
@@ -301,7 +340,7 @@
     if (has('offers', 'Takes reservations')) why.push('takes reservations');
     if (time) why.push(time);
     why.push(`${r.rating.toFixed(1)}★ from ${(r.reviews || 0).toLocaleString('en-US')} reviews`);
-    const award = r.awards.find((a) => has('award', awardKind(a))) || r.awards[0];
+    const award = askedAward(r, wants.award || [], guide) || [...r.awards].sort((a, b) => awardYear(b) - awardYear(a))[0];
     if (award) why.push(award);
     return why.filter(Boolean).join(' · ');
   }
@@ -423,5 +462,5 @@
   const MAP_ENGINES = ['free', 'google', 'both'];
 
   root.EATS = { fold, isHttpURL, isOpenAt, nycNow, weightedRating, distanceMi, priceLabel, deliveryLinks,
-                awardKind, parseAsk, clock, answer, pickReason, hoursChecked, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS, unpack };
+                awardKind, parseAsk, clock, answer, pickReason, hoursChecked, newestGuide, inScope, subwayLayer, SUBWAY_CHOICES, mapFit, MAP_ENGINES, NYC_BOUNDS, unpack };
 })(typeof window !== 'undefined' ? window : globalThis);
