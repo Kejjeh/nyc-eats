@@ -119,7 +119,7 @@ def test_a_word_the_page_skips_is_said_beside_the_picks(ask, note):
 def test_nothing_fits_and_an_unknown_address_give_no_picks():
     empty, lost = page("ask('Ethiopian on City Island'); await settle(); const one = saw();"
                        " ask('sushi near nowhere at all'); await settle(); return [one, saw()];", extra=GUIDE)
-    assert (empty["picks"], empty["note"]) == ([], "Nothing rated 4.5+ fits all of it.")
+    assert (empty["picks"], empty["note"]) == ([], "Nothing rated 4.5+ fits all of it. Each place is listed under one kind of food.")
     assert (lost["picks"], lost["note"]) == ([], "“nowhere at all” could not be looked up. The list below leaves that out.")
 
 
@@ -228,8 +228,8 @@ def test_the_picks_keep_to_a_rating_above_the_menu_s_highest():
     """The rating menu stops at 4.7, so "rated 4.9" picked places at 4.7."""
     crowd = "ROWS.filter((r) => r.cuisine === 'Thai').forEach((r, i) => { r.rating = i === 1 ? 4.9 : 4.8; r.reviews = i === 1 ? 50 : 9999; NAME = i === 1 ? r.name : NAME; });"
     got, name = page("ask('Thai rated 4.9'); await settle(); return [saw(), NAME];", extra="let NAME;" + GUIDE + crowd)
-    assert got["picks"] == [name] and got["note"] == "The only place rated 4.9+ that fits."
-    assert answers(["Seafood on City Island rated 4.9"])[0]["note"] == "Nothing rated 4.9+ fits all of it."
+    assert got["picks"] == [name] and got["note"] == "The only place rated 4.9+ that fits. Each place is listed under one kind of food."
+    assert answers(["Seafood on City Island rated 4.9"])[0]["note"].startswith("Nothing rated 4.9+ fits all of it.")
 
 
 def test_a_pick_shows_its_newest_award():
@@ -274,3 +274,121 @@ def test_a_saved_mark_and_the_map_keep_the_same_picks():
 def test_the_count_is_the_places_that_fit():
     note, total = page("ask('pizza in the Bronx'); await settle(); return [saw().note, get('total').textContent];", extra=GUIDE)
     assert note.startswith(f"The best of the {total} rated 4.5+ that fit") and int(total) > 3
+
+
+# ---- the third review (PR 53): two things asked together, and labels that say less than the word
+
+def few(**rows):
+    """Only these places, each a copy of a Thai row, named by its key and changed by its value."""
+    base = {"cuisine": "Thai", "borough": "Queens", "neighborhood": "Elmhurst", "price": 2, "rating": 4.6, "reviews": 500,
+            "categories": [], "awards": [], "delivery": None, "takeout": None, "reservable": None, "restaurant_week": False}
+    made = [{**base, "name": name, "id": name, **change} for name, change in rows.items()]
+    return GUIDE + f"""{{ const like = ROWS.find((r) => r.cuisine === 'Thai'); ROWS.length = 0;
+      for (const r of {json.dumps(made)}) ROWS.push({{ ...like, ...r }}); }}"""
+
+
+def ask_few(question, extra):
+    return page(f"ask({json.dumps(question)}); await settle(); return {{ ...saw(), why: lines().map((l) => l[0]) }};", extra=extra)
+
+
+OFFERS = few(both={"delivery": True, "reservable": True}, brings={"delivery": True, "reservable": False, "rating": 4.8},
+             unsaid={"delivery": None, "reservable": True, "rating": 4.9}, takeaway={"takeout": True, "delivery": False, "rating": 4.7},
+             low={"borough": "Brooklyn", "rating": 4.3})
+
+
+@pytest.mark.parametrize("ask,picks", [
+    ("Thai that delivers and takes reservations", ["both"]), ("Thai, delivery, reservations", ["both"]),
+    ("delivery in Queens or Brooklyn with reservations", ["both"]),
+    ("Thai that delivers or takes reservations", ["unsaid", "brings", "both"]),
+    ("Thai with delivery, takeout or reservations", ["unsaid", "brings", "takeaway"]),
+    ("Thai with delivery or takeout and reservations", ["both"]),
+])
+def test_two_offers_both_hold_unless_one_or_the_other_was_asked(ask, picks):
+    assert ask_few(ask, OFFERS)["picks"] == picks
+
+
+def test_the_reason_never_says_more_of_a_place_than_the_guide_does():
+    got = ask_few("Thai that delivers or takes reservations", OFFERS)
+    said = [("delivers" in w, "takes reservations" in w) for w in got["why"]]
+    assert said == [(False, True), (True, False), (True, True)]
+    assert "shows either" not in got["note"]
+    assert ask_few("Thai that delivers and takes reservations", OFFERS)["note"].endswith("The list below shows either.")
+
+
+MEALS = few(omakase={"categories": ["Omakase & chef's counter"], "rating": 4.9}, fancy={"categories": ["Fine dining"], "rating": 4.8},
+            fancy_omakase={"categories": ["Fine dining", "Omakase & chef's counter"]}, week={"restaurant_week": True, "rating": 4.7},
+            week_menu={"restaurant_week": True, "categories": ["Prix fixe"]})
+
+
+@pytest.mark.parametrize("ask,picks", [
+    ("fancy omakase in Queens", ["fancy_omakase"]), ("omakase in Queens, fine dining", ["fancy_omakase"]),
+    ("omakase or fine dining in Queens", ["omakase", "fancy", "fancy_omakase"]),
+    ("Restaurant Week prix fixe in Queens", ["week_menu"]), ("Restaurant Week in Queens", ["week", "week_menu"]),
+    ("omakase omakase in Queens", ["omakase", "fancy_omakase"]), ("prix fixe omakase in Queens", []),
+])
+def test_two_kinds_of_meal_both_hold_unless_one_or_the_other_was_asked(ask, picks):
+    assert ask_few(ask, MEALS)["picks"] == picks
+
+
+HONORS = few(star={"awards": ["Michelin ★ 2025"], "rating": 4.9}, bib={"awards": ["Bib Gourmand 2025"], "rating": 4.8},
+             both={"awards": ["Michelin ★ 2025", "James Beard winner 2019"]}, named={"awards": ["James Beard nominee 2024"], "rating": 4.7})
+
+
+@pytest.mark.parametrize("ask,picks", [
+    ("Michelin star and James Beard in Queens", ["both"]), ("Michelin star or Bib Gourmand in Queens", ["star", "bib", "both"]),
+    ("Michelin Bib Gourmand in Queens", ["bib"]), ("James Beard award in Queens", ["both"]),
+    ("James Beard award winners in Queens", ["both"]), ("James Beard in Queens", ["named", "both"]),
+])
+def test_two_awards_both_hold_and_an_award_is_one_that_was_won(ask, picks):
+    got = ask_few(ask, HONORS)
+    assert got["picks"] == picks
+    if " and " in ask:
+        assert got["why"][0].endswith("Michelin ★ 2025 · James Beard winner 2019")
+
+
+@pytest.mark.parametrize("ask,said", [
+    ("sushi or omakase in Queens", ["“sushi”", "“omakase”"]), ("cheap or fancy in Queens", ["“cheap”", "“fancy”"]),
+    ("Elmhurst or the Bronx", ["“elmhurst”", "“bronx”"]), ("Thai in Elmhurst or near Union Square", ["“elmhurst”"]),
+    ("open now or Thai", ["“thai”"]),
+])
+def test_one_or_the_other_across_two_filters_gets_no_picks(ask, said):
+    """The page's filters hold together, so "Elmhurst or the Bronx" would look for both and find nothing."""
+    got = answers([ask])[0]
+    assert got["picks"] == [] and "only for both" in got["note"] and all(w in got["note"] for w in said), got
+
+
+@pytest.mark.parametrize("ask", ["Thai in Queens or Brooklyn", "burgers in Park Slope, $ or $$", "Thai or Mexican in Queens"])
+def test_one_or_the_other_within_a_filter_still_gets_picks(ask):
+    assert answers([ask])[0]["picks"]
+
+
+@pytest.mark.parametrize("ask,parts", [
+    ("South American food", {"Peruvian", "Colombian"}), ("Latin American", {"Latin American", "Peruvian", "Mexican", "Cuban"}),
+    ("Southeast Asian", {"Thai"}), ("Middle Eastern", {"Middle Eastern"}), ("Eastern European", {"Eastern European", "Polish"}),
+    ("African", {"Ethiopian"}), ("vegetarian", {"Vegan"}), ("Japanese", {"Japanese"}), ("Asian fusion", {"Asian Fusion"}),
+    ("tacos", {"Taco", "Mexican"}),
+])
+def test_a_label_that_holds_others_means_them_too(ask, parts):
+    vocab = {"boroughs": [], "neighborhoods": [], "awards": [], "cuisines": sorted({r["cuisine"] for r in ROWS if r["cuisine"]})}
+    kinds = page(f"return window.EATS.parseAsk({json.dumps(ask)}, {json.dumps(vocab)}).filters.cuisine;")
+    assert parts <= set(kinds) and (ask != "Japanese" or kinds == ["Japanese"]) and "Asian" not in kinds
+    assert answers([ask])[0]["picks"]
+
+
+@pytest.mark.parametrize("ask", ["noodles in Flushing", "Chinese noodles in Manhattan", "European in Manhattan", "Western in Manhattan",
+                                 "soup in Queens", "coffee in Queens", "salads in Queens", "sandwiches in Queens", "dessert in Queens"])
+def test_a_word_far_wider_than_its_label_gets_no_picks(ask):
+    labels = "".join(f"ROWS[{i}].cuisine = '{c}';" for i, c in enumerate(["European", "Western", "Soup", "Coffee", "Salads", "Sandwiches", "Dessert"]))
+    got = page(f"ask({json.dumps(ask)}); await settle(); return saw();", extra=GUIDE + labels)
+    assert got["picks"] == [] and "can’t tell which places fit" in got["note"], got
+
+
+@pytest.mark.parametrize("ask,note", [
+    ("Where's the best Polish restaurant in Greenpoint?", "rated them."), ("Where’s good Polish in Greenpoint", "rated them."),
+    ("Is there Polish in Greenpoint", "rated them."), ("Polish in Greenpoint open for lunch", " Not checked: lunch."),
+    ("Polish in Greenpoint open for dinner", " Not checked: dinner."), ("Polish in Greenpoint open for dinner at 8", "rated them."),
+    ("Polish in Greenpoint that has delivery", "rated them."),
+])
+def test_everyday_ways_to_ask_are_understood(ask, note):
+    got = answers([ask])[0]
+    assert got["picks"] and got["note"].endswith(note), got

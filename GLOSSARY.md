@@ -42,8 +42,10 @@ One term, one meaning. Code, docs and the page use these exactly.
   Square" into the page's own filters, on the page, free. Words it cannot place are shown as "Not understood".
 - **Picks** — up to three places above the list that answer an Ask question (`core.answer`): the best
   scores among the places that fit, one per name, each with the facts asked about and the day its hours
-  were checked. None when a word was not understood, the question asks more than the data can tell ("halal Thai": each
-  place has one cuisine), the address was not found, or nothing fits. A Michelin star counts only from the
+  were checked. Two offers, awards or kinds of meal in one question must both hold ("delivers and takes
+  reservations"), unless it says "or"; the list below takes either. None when a word was not understood, the
+  question asks more than the data can tell ("halal Thai": each place has one cuisine; "noodles": far more than
+  the label), it wants one of two different things ("sushi or omakase"), the address was not found, or nothing fits. A Michelin star counts only from the
   newest guide on file. They go
   when another control changes which places are listed, and are not kept in the address bar.
 - **My list** — Saved / Been there marks, kept in the viewer's browser only (`localStorage`).
