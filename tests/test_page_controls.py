@@ -7,6 +7,7 @@ Two bugs these prevent (found 2026-12-24):
 - Ask with an address the lookup could not find said "Showing: Italian" over the old, unfiltered list.
 """
 import json
+import re
 import shutil
 import subprocess
 
@@ -172,3 +173,12 @@ def test_a_filter_beside_a_linked_restaurant_counts_what_it_would_show():
       if (italian) { italian.children[0].checked = true; italian.children[0].fire('change'); await settle(); }
       return [promised, names()];"""
     assert page(steps, f"#place={LINKED}") == ["2", ["Bronx Table", "Trattoria"]]
+
+
+def test_every_page_loads_the_same_version_of_a_file():
+    """A changed file with its `?v=` raised on one page only leaves old code beside new on the other (#33, PR 53)."""
+    seen = {}
+    for f in ("index.html", "changes.html"):
+        for name, v in re.findall(r'(?:src|href)="([\w./-]+)\?v=(\d+)"', (paths.ROOT / "docs" / f).read_text(encoding="utf-8")):
+            seen.setdefault(name, set()).add(v)
+    assert {"core.js", "eats.css"} <= seen.keys() and all(len(v) == 1 for v in seen.values()), seen
